@@ -43,6 +43,7 @@ be listed there.
 | `media-device-spoofing.patch` | `mediaDevices:*` |
 | `mobile-meta-viewport.patch` | `mobile`, `mobile:zoom` (honours `<meta name="viewport">` in mobile mode, or in RDM for an Android `isMobile` context; zooming is on for a phone unless `mobile:zoom` is false) |
 | `navigator-config-keys.patch` | `navigator.appCodeName`, `appName`, `product`, `productSub`, `vendor`, `buildID`, `cookieEnabled`, `onLine` (window, and workers where they expose them) |
+| `native-line-break.patch` | the launch OS via `GetSpoofedOS()` (no config key) |
 | `navigator-spoofing.patch` | `navigator.*` |
 | `network-patches.patch` | `headers.*`, `navigator.userAgent` |
 | `pdf-viewer-spoofing.patch` | `pdfViewerEnabled`, `navigator.plugins` (the flag and the spec's PDF plugins/MIME types follow one value unless `navigator.plugins` is set on its own) |

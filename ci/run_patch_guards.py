@@ -57,6 +57,7 @@ GROUPS: Dict[str, Tuple[str, ...]] = {
         "locale-explicit-names",
         "media-devices-coherence",
         "mobile-mode",
+        "native-line-break",
         "navigation-preconnect-proxied",
         "navigator-config-keys",
         "offscreen-webgl2-follows-canvas",
