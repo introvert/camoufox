@@ -109,6 +109,7 @@ GROUPS: Dict[str, Tuple[str, ...]] = {
         "visible-automation-cues",
         "webrequest-blocking-timeout",
         "webdriver-bidi-tabs",
+        "worker-promise-attach",
     ),
     "parity": (
         "bare-launch-host-fonts",
