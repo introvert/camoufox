@@ -759,10 +759,10 @@ index 28458be..06b2e75 100644
  
  NS_IMETHODIMP
 diff --git a/dom/media/webrtc/transport/nr_socket_prsock.cpp b/dom/media/webrtc/transport/nr_socket_prsock.cpp
-index c8bcce464c..84893a8e5b 100644
+index 31edb3b..d095d7f 100644
 --- a/dom/media/webrtc/transport/nr_socket_prsock.cpp
 +++ b/dom/media/webrtc/transport/nr_socket_prsock.cpp
-@@ -1003,6 +1003,223 @@ abort:
+@@ -1000,6 +1000,223 @@ abort:
    return (_status);
  }
  
@@ -986,7 +986,7 @@ index c8bcce464c..84893a8e5b 100644
  NS_IMPL_ISUPPORTS(NrUdpSocketIpcProxy, nsIUDPSocketInternal)
  
  nsresult NrUdpSocketIpcProxy::Init(const RefPtr<NrUdpSocketIpc>& socket) {
-@@ -1602,9 +1819,10 @@ int NrSocketBase::CreateSocket(
+@@ -1599,9 +1816,10 @@ int NrSocketBase::CreateSocket(
    std::optional<std::pair<uint16_t, uint16_t>> ports;
    // Camoufox: behind a proxy, stock Firefox refuses UDP outright, which leaves
    // a page with no host candidate and no connection even to a peer on this
@@ -1000,16 +1000,22 @@ index c8bcce464c..84893a8e5b 100644
        config && config->GetForceProxy() && addr->protocol == IPPROTO_UDP;
  
    if (IsForbiddenAddress(addr)) {
-@@ -1642,6 +1860,8 @@ int NrSocketBase::CreateSocket(
-     } else if (XRE_IsSocketProcess()) {
+@@ -1635,7 +1853,13 @@ int NrSocketBase::CreateSocket(
+     // create IPC bridge for content process
+     if (XRE_IsParentProcess()) {
+       // TODO: Make NrTcpSocket work on the parent process
+-      *sock = new NrSocket();
++      // Camoufox: since Firefox 161 removed the socket process, the parent
++      // makes the sockets ICE sends from, so the relay is made here.
++      if (hostOnly) {
++        *sock = new NrUdpRelaySocket(config);
++      } else {
++        *sock = new NrSocket();
++      }
+     } else {
        if (addr->protocol == IPPROTO_TCP) {
          *sock = new NrTcpSocket(config);
-+      } else if (hostOnly) {
-+        *sock = new NrUdpRelaySocket(config);
-       } else {
-         *sock = new NrSocket();
-       }
-@@ -1653,7 +1873,7 @@ int NrSocketBase::CreateSocket(
+@@ -1644,7 +1868,7 @@ int NrSocketBase::CreateSocket(
        }
      }
  
@@ -1018,7 +1024,7 @@ index c8bcce464c..84893a8e5b 100644
      r = (*sock)->create(ports ? &bindAddr : addr);
      if (!r) break;
    }
-@@ -1667,11 +1887,16 @@ abort:
+@@ -1658,11 +1882,16 @@ abort:
    return _status;
  }
  
@@ -1038,7 +1044,7 @@ index c8bcce464c..84893a8e5b 100644
    uint16_t port;
    int r;
 diff --git a/dom/media/webrtc/transport/nr_socket_prsock.h b/dom/media/webrtc/transport/nr_socket_prsock.h
-index bfd5a26286..c1a6abda03 100644
+index bfd5a26..c1a6abd 100644
 --- a/dom/media/webrtc/transport/nr_socket_prsock.h
 +++ b/dom/media/webrtc/transport/nr_socket_prsock.h
 @@ -43,6 +43,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
@@ -1316,29 +1322,13 @@ index 8b3880cbcf..c86133db6e 100644
    _status=0;
  abort:
    return(_status);
-diff --git a/netwerk/ipc/PSocketProcess.ipdl b/netwerk/ipc/PSocketProcess.ipdl
-index 8168d164d7..041daa34d3 100644
---- a/netwerk/ipc/PSocketProcess.ipdl
-+++ b/netwerk/ipc/PSocketProcess.ipdl
-@@ -127,8 +127,10 @@ parent:
-                             nsCString aExtraStringData);
-   async InitSocketBackground(Endpoint<PSocketProcessBackgroundParent> aEndpoint);
-   async PAltService();
-+  // Camoufox: with aLoadInfo, the lookup resolves as that load would, so a
-+  // proxy filter sees the tab it is for. WebRTC asks for its context's proxy.
-   async PProxyConfigLookup(nullable nsIURI aUri, uint32_t aFlags,
--                           bool aIsTRRServiceChannel);
-+                           bool aIsTRRServiceChannel, LoadInfoArgs? aLoadInfo);
- 
-   async ExcludeHttp2OrHttp3(HttpConnectionInfoCloneArgs aArgs);
- 
 diff --git a/netwerk/ipc/ProxyConfigLookup.cpp b/netwerk/ipc/ProxyConfigLookup.cpp
-index b09731c707..708e0dd0ba 100644
+index ac72e8e..f558db2 100644
 --- a/netwerk/ipc/ProxyConfigLookup.cpp
 +++ b/netwerk/ipc/ProxyConfigLookup.cpp
-@@ -6,10 +6,13 @@
+@@ -5,10 +5,13 @@
+ #include "ProxyConfigLookup.h"
  
- #include "ProxyConfigLookupChild.h"
  #include "mozilla/Components.h"
 +#include "mozilla/dom/RemoteType.h"
 +#include "mozilla/ipc/BackgroundUtils.h"
@@ -1350,7 +1340,7 @@ index b09731c707..708e0dd0ba 100644
  #include "nsIProtocolProxyService.h"
  #include "nsIProtocolProxyService2.h"
  #include "nsNetUtil.h"
-@@ -22,21 +25,24 @@ namespace net {
+@@ -21,31 +24,31 @@ namespace net {
  nsresult ProxyConfigLookup::Create(
      std::function<void(nsIProxyInfo*, nsresult)>&& aCallback, nsIURI* aURI,
      uint32_t aProxyResolveFlags, bool aIsTRRServiceChannel,
@@ -1380,17 +1370,7 @@ index b09731c707..708e0dd0ba 100644
  
  ProxyConfigLookup::~ProxyConfigLookup() = default;
  
-@@ -44,7 +50,7 @@ nsresult ProxyConfigLookup::DoProxyResolve(nsICancelable** aLookupCancellable) {
-   if (!XRE_IsParentProcess()) {
-     RefPtr<ProxyConfigLookup> self = this;
-     bool result = ProxyConfigLookupChild::Create(
--        mURI, mProxyResolveFlags, mIsTRRServiceChannel,
-+        mURI, mProxyResolveFlags, mIsTRRServiceChannel, mLoadInfo,
-         [self](nsIProxyInfo* aProxyinfo, nsresult aResult) {
-           self->OnProxyAvailable(nullptr, nullptr, aProxyinfo, aResult);
-         });
-@@ -53,10 +59,7 @@ nsresult ProxyConfigLookup::DoProxyResolve(nsICancelable** aLookupCancellable) {
- 
+ nsresult ProxyConfigLookup::DoProxyResolve(nsICancelable** aLookupCancellable) {
    nsresult rv;
    nsCOMPtr<nsIChannel> channel;
 -  rv = NS_NewChannel(getter_AddRefs(channel), mURI,
@@ -1401,7 +1381,7 @@ index b09731c707..708e0dd0ba 100644
    if (NS_FAILED(rv)) {
      return rv;
    }
-@@ -99,6 +102,31 @@ nsresult ProxyConfigLookup::DoProxyResolve(nsICancelable** aLookupCancellable) {
+@@ -88,6 +91,31 @@ nsresult ProxyConfigLookup::DoProxyResolve(nsICancelable** aLookupCancellable) {
    return rv;
  }
  
@@ -1434,7 +1414,7 @@ index b09731c707..708e0dd0ba 100644
                                                    nsIChannel* aChannel,
                                                    nsIProxyInfo* aProxyinfo,
 diff --git a/netwerk/ipc/ProxyConfigLookup.h b/netwerk/ipc/ProxyConfigLookup.h
-index 5dff98ad64..6b8e890fd2 100644
+index 5dff98a..6b8e890 100644
 --- a/netwerk/ipc/ProxyConfigLookup.h
 +++ b/netwerk/ipc/ProxyConfigLookup.h
 @@ -7,6 +7,8 @@
@@ -1478,129 +1458,3 @@ index 5dff98ad64..6b8e890fd2 100644
  };
  
  }  // namespace net
-diff --git a/netwerk/ipc/ProxyConfigLookupChild.cpp b/netwerk/ipc/ProxyConfigLookupChild.cpp
-index d64fa1391f..e3ea7727c5 100644
---- a/netwerk/ipc/ProxyConfigLookupChild.cpp
-+++ b/netwerk/ipc/ProxyConfigLookupChild.cpp
-@@ -13,6 +13,7 @@ namespace net {
- // static
- bool ProxyConfigLookupChild::Create(
-     nsIURI* aURI, uint32_t aProxyResolveFlags, bool aIsTRRServiceChannel,
-+    const Maybe<LoadInfoArgs>& aLoadInfo,
-     std::function<void(nsIProxyInfo*, nsresult)>&& aCallback) {
-   SocketProcessChild* socketChild = SocketProcessChild::GetSingleton();
-   if (!socketChild) {
-@@ -22,7 +23,7 @@ bool ProxyConfigLookupChild::Create(
-   RefPtr<ProxyConfigLookupChild> child =
-       new ProxyConfigLookupChild(std::move(aCallback));
-   return socketChild->SendPProxyConfigLookupConstructor(
--      child, aURI, aProxyResolveFlags, aIsTRRServiceChannel);
-+      child, aURI, aProxyResolveFlags, aIsTRRServiceChannel, aLoadInfo);
- }
- 
- ProxyConfigLookupChild::ProxyConfigLookupChild(
-diff --git a/netwerk/ipc/ProxyConfigLookupChild.h b/netwerk/ipc/ProxyConfigLookupChild.h
-index de76941b17..b22582c176 100644
---- a/netwerk/ipc/ProxyConfigLookupChild.h
-+++ b/netwerk/ipc/ProxyConfigLookupChild.h
-@@ -20,6 +20,7 @@ class ProxyConfigLookupChild final : public PProxyConfigLookupChild {
- 
-   static bool Create(nsIURI* aURI, uint32_t aProxyResolveFlags,
-                      bool aIsTRRServiceChannel,
-+                     const Maybe<LoadInfoArgs>& aLoadInfo,
-                      std::function<void(nsIProxyInfo*, nsresult)>&& aCallback);
- 
-   mozilla::ipc::IPCResult Recv__delete__(
-diff --git a/netwerk/ipc/ProxyConfigLookupParent.cpp b/netwerk/ipc/ProxyConfigLookupParent.cpp
-index ee23a20be8..bc884d96fd 100644
---- a/netwerk/ipc/ProxyConfigLookupParent.cpp
-+++ b/netwerk/ipc/ProxyConfigLookupParent.cpp
-@@ -12,10 +12,12 @@ namespace net {
- 
- ProxyConfigLookupParent::ProxyConfigLookupParent(nsIURI* aURI,
-                                                  uint32_t aProxyResolveFlags,
--                                                 bool aIsTRRServiceChannel)
-+                                                 bool aIsTRRServiceChannel,
-+                                                 const Maybe<LoadInfoArgs>& aLoadInfo)
-     : mURI(aURI),
-       mProxyResolveFlags(aProxyResolveFlags),
--      mIsTRRServiceChannel(aIsTRRServiceChannel) {}
-+      mIsTRRServiceChannel(aIsTRRServiceChannel),
-+      mLoadInfo(aLoadInfo) {}
- 
- ProxyConfigLookupParent::~ProxyConfigLookupParent() = default;
- 
-@@ -32,7 +34,7 @@ void ProxyConfigLookupParent::DoProxyLookup() {
-           (void)Send__delete__(self, proxyInfoArray, aStatus);
-         }
-       },
--      mURI, mProxyResolveFlags, mIsTRRServiceChannel);
-+      mURI, mProxyResolveFlags, mIsTRRServiceChannel, nullptr, mLoadInfo);
- 
-   if (NS_WARN_IF(NS_FAILED(rv))) {
-     nsTArray<ProxyInfoCloneArgs> emptyArray;
-diff --git a/netwerk/ipc/ProxyConfigLookupParent.h b/netwerk/ipc/ProxyConfigLookupParent.h
-index ef0e206b40..c2cf4709c9 100644
---- a/netwerk/ipc/ProxyConfigLookupParent.h
-+++ b/netwerk/ipc/ProxyConfigLookupParent.h
-@@ -17,7 +17,8 @@ class ProxyConfigLookupParent final : public PProxyConfigLookupParent {
-   NS_INLINE_DECL_REFCOUNTING(ProxyConfigLookupParent, override)
- 
-   ProxyConfigLookupParent(nsIURI* aURI, uint32_t aProxyResolveFlags,
--                          bool aIsTRRServiceChannel);
-+                          bool aIsTRRServiceChannel,
-+                          const Maybe<LoadInfoArgs>& aLoadInfo);
- 
-   void DoProxyLookup();
- 
-@@ -27,6 +28,7 @@ class ProxyConfigLookupParent final : public PProxyConfigLookupParent {
-   nsCOMPtr<nsIURI> mURI;
-   uint32_t mProxyResolveFlags;
-   bool mIsTRRServiceChannel;
-+  Maybe<LoadInfoArgs> mLoadInfo;
- };
- 
- }  // namespace net
-diff --git a/netwerk/ipc/SocketProcessParent.cpp b/netwerk/ipc/SocketProcessParent.cpp
-index bf7e2b896b..8d06be3775 100644
---- a/netwerk/ipc/SocketProcessParent.cpp
-+++ b/netwerk/ipc/SocketProcessParent.cpp
-@@ -265,15 +265,16 @@ SocketProcessParent::AllocPAltServiceParent() {
- already_AddRefed<PProxyConfigLookupParent>
- SocketProcessParent::AllocPProxyConfigLookupParent(
-     nsIURI* aURI, const uint32_t& aProxyResolveFlags,
--    const bool& aIsTRRServiceChannel) {
-+    const bool& aIsTRRServiceChannel, const Maybe<LoadInfoArgs>& aLoadInfo) {
-   RefPtr<ProxyConfigLookupParent> actor = new ProxyConfigLookupParent(
--      aURI, aProxyResolveFlags, aIsTRRServiceChannel);
-+      aURI, aProxyResolveFlags, aIsTRRServiceChannel, aLoadInfo);
-   return actor.forget();
- }
- 
- mozilla::ipc::IPCResult SocketProcessParent::RecvPProxyConfigLookupConstructor(
-     PProxyConfigLookupParent* aActor, nsIURI* aURI,
--    const uint32_t& aProxyResolveFlags, const bool& aIsTRRServiceChannel) {
-+    const uint32_t& aProxyResolveFlags, const bool& aIsTRRServiceChannel,
-+    const Maybe<LoadInfoArgs>& aLoadInfo) {
-   mozilla::ipc::ActorCast<ProxyConfigLookupParent>(aActor)->DoProxyLookup();
-   return IPC_OK();
- }
-diff --git a/netwerk/ipc/SocketProcessParent.h b/netwerk/ipc/SocketProcessParent.h
-index 78f3ec67f6..715a7b3b8c 100644
---- a/netwerk/ipc/SocketProcessParent.h
-+++ b/netwerk/ipc/SocketProcessParent.h
-@@ -82,11 +82,11 @@ class SocketProcessParent final
- 
-   already_AddRefed<PProxyConfigLookupParent> AllocPProxyConfigLookupParent(
-       nsIURI* aURI, const uint32_t& aProxyResolveFlags,
--      const bool& aIsTRRServiceChannel);
-+      const bool& aIsTRRServiceChannel, const Maybe<LoadInfoArgs>& aLoadInfo);
-   mozilla::ipc::IPCResult RecvPProxyConfigLookupConstructor(
-       PProxyConfigLookupParent* aActor, nsIURI* aURI,
--      const uint32_t& aProxyResolveFlags,
--      const bool& aIsTRRServiceChannel) override;
-+      const uint32_t& aProxyResolveFlags, const bool& aIsTRRServiceChannel,
-+      const Maybe<LoadInfoArgs>& aLoadInfo) override;
- 
-   mozilla::ipc::IPCResult RecvExcludeHttp2OrHttp3(
-       const HttpConnectionInfoCloneArgs& aArgs);

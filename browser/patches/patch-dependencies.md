@@ -140,13 +140,14 @@ context:
   refuses UDP, no srflx surfaces: the page reads a machine whose UDP is
   blocked, not one that made a STUN answer up.
 
-ICE sockets live in the socket process, and proxies are resolved in the
-parent. The patch adds an optional `LoadInfoArgs` to the existing
-`PProxyConfigLookup` constructor (`netwerk/ipc`), so the parent resolves the
-proxy with the tab's load info, as it does for the tab's own loads. Juggler's
-per-context proxy filter then picks that context's proxy. The SOCKS5 control
-connection (`WebrtcUdpAssociation`) runs in the socket process, so the relay
-sees the control connection and the datagrams come from the same address.
+Firefox 161 removed the socket process: the parent makes the ICE sockets and
+resolves proxies, so `NrSocketBase::CreateSocket` makes the relay socket there.
+`ProxyConfigLookup::Create` takes an optional `LoadInfoArgs`, so the parent
+resolves the proxy with the tab's load info, as it does for the tab's own
+loads, and Juggler's per-context proxy filter picks that context's proxy. The
+SOCKS5 control connection (`WebrtcUdpAssociation`) runs in the same process as
+the relay, so the proxy sees the control connection and the datagrams come
+from the same address.
 
 ## Backports
 
