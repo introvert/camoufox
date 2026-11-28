@@ -8,7 +8,10 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { Generator } from "fpgen-js";
 import { describe, expect, it, vi } from "vitest";
-import { BROWSER_CHROME_HEIGHT, INTEL_MAC_IGP_CORES } from "../src/coherence.js";
+import {
+	BROWSER_CHROME_HEIGHT,
+	INTEL_MAC_IGP_CORES,
+} from "../src/coherence.js";
 import { InvalidIP } from "../src/exceptions.js";
 import {
 	androidGpus,
