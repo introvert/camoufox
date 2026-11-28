@@ -39,7 +39,6 @@ from _chaos import (
     BROWSER,
     FORKSERVER,
     RDD,
-    SOCKET_PROCESS,
     WEB_CONTENT,
     WEB_EXTENSIONS,
     driver_process,
@@ -104,7 +103,7 @@ async def a_page(browser):
 async def test_browser_sigkill_does_not_hang_or_leak(binary, psutil_mod, leak_check):
     """The OOM killer's favourite target.
 
-    Everything below camoufox-bin -- Socket Process, forkserver, content -- must
+    Everything below camoufox-bin -- forkserver, content -- must
     go with it, and the driver must not be left holding a connection to a
     process that no longer exists.
     """
@@ -195,15 +194,6 @@ async def test_one_contexts_content_crash_leaves_the_other_alone(binary, psutil_
     assert before >= 1
 
     await teardown(manager, "teardown after one context lost its content process")
-    leak_check.assert_clean()
-
-
-async def test_socket_process_sigkill_does_not_hang(binary, psutil_mod, leak_check):
-    """Firefox's networking process. Losing it must not wedge teardown."""
-    manager, browser = await open_browser(binary)
-    await a_page(browser)
-    sigkill(psutil_mod, SOCKET_PROCESS)
-    await teardown(manager, "teardown after the socket process was killed")
     leak_check.assert_clean()
 
 

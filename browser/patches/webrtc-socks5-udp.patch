@@ -264,10 +264,9 @@ index fdeb8675c3..dc95864053 100644
  
 diff --git a/dom/media/webrtc/transport/WebrtcUdpAssociation.cpp b/dom/media/webrtc/transport/WebrtcUdpAssociation.cpp
 new file mode 100644
-index 0000000000..4f6fb48fdb
 --- /dev/null
 +++ b/dom/media/webrtc/transport/WebrtcUdpAssociation.cpp
-@@ -0,0 +1,331 @@
+@@ -0,0 +1,348 @@
 +/* This Source Code Form is subject to the terms of the Mozilla Public
 + * License, v. 2.0. If a copy of the MPL was not distributed with this file,
 + * You can obtain one at http://mozilla.org/MPL/2.0/. */
@@ -276,6 +275,8 @@ index 0000000000..4f6fb48fdb
 +
 +#include "mozilla/net/ProxyConfigLookup.h"
 +#include "mozilla/Logging.h"
++#include "mozilla/dom/network/UDPSocketChild.h"
++#include "mozilla/net/NeckoChannelParams.h"
 +#include "mozilla/net/WebrtcProxyConfig.h"
 +#include "nr_socket_proxy_config.h"
 +#include "nsIProtocolProxyService.h"
@@ -297,9 +298,9 @@ index 0000000000..4f6fb48fdb
 +
 +WebrtcUdpAssociation::WebrtcUdpAssociation(
 +    WebrtcUdpAssociationOwner* aOwner,
-+    const std::shared_ptr<NrSocketProxyConfig>& aConfig)
++    const LoadInfoArgs& aLoadInfo)
 +    : mOwner(aOwner),
-+      mConfig(aConfig),
++      mLoadInfo(std::make_unique<LoadInfoArgs>(aLoadInfo)),
 +      mSocketThread(do_GetService(NS_SOCKETTRANSPORTSERVICE_CONTRACTID)) {}
 +
 +WebrtcUdpAssociation::~WebrtcUdpAssociation() = default;
@@ -308,12 +309,27 @@ index 0000000000..4f6fb48fdb
 +already_AddRefed<WebrtcUdpAssociation> WebrtcUdpAssociation::Start(
 +    WebrtcUdpAssociationOwner* aOwner,
 +    const std::shared_ptr<NrSocketProxyConfig>& aConfig) {
++  return Start(aOwner, aConfig->GetConfig().loadInfoArgs());
++}
++
++// static
++already_AddRefed<WebrtcUdpAssociation> WebrtcUdpAssociation::Start(
++    WebrtcUdpAssociationOwner* aOwner, const LoadInfoArgs& aLoadInfo) {
 +  RefPtr<WebrtcUdpAssociation> association =
-+      new WebrtcUdpAssociation(aOwner, aConfig);
++      new WebrtcUdpAssociation(aOwner, aLoadInfo);
 +  NS_DispatchToMainThread(
 +      NewRunnableMethod("WebrtcUdpAssociation::Lookup", association,
 +                        &WebrtcUdpAssociation::Lookup));
 +  return association.forget();
++}
++
++// static
++void WebrtcUdpAssociation::StartInParent(
++    dom::UDPSocketChild* aChild,
++    const std::shared_ptr<NrSocketProxyConfig>& aConfig) {
++  if (aChild->CanSend()) {
++    (void)aChild->SendStartRelay(aConfig->GetConfig().loadInfoArgs());
++  }
 +}
 +
 +void WebrtcUdpAssociation::Lookup() {
@@ -340,7 +356,7 @@ index 0000000000..4f6fb48fdb
 +      std::function<void(nsIProxyInfo*, nsresult)>(onProxy), nullptr,
 +      nsIProtocolProxyService::RESOLVE_PREFER_HTTPS_PROXY |
 +          nsIProtocolProxyService::RESOLVE_ALWAYS_TUNNEL,
-+      false, nullptr, Some(mConfig->GetConfig().loadInfoArgs()));
++      false, nullptr, Some(*mLoadInfo));
 +  if (NS_FAILED(rv)) {
 +    onProxy(nullptr, rv);
 +  }
@@ -601,10 +617,9 @@ index 0000000000..4f6fb48fdb
 +}  // namespace mozilla::net
 diff --git a/dom/media/webrtc/transport/WebrtcUdpAssociation.h b/dom/media/webrtc/transport/WebrtcUdpAssociation.h
 new file mode 100644
-index 0000000000..7fe6a544a9
 --- /dev/null
 +++ b/dom/media/webrtc/transport/WebrtcUdpAssociation.h
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,100 @@
 +/* This Source Code Form is subject to the terms of the Mozilla Public
 + * License, v. 2.0. If a copy of the MPL was not distributed with this file,
 + * You can obtain one at http://mozilla.org/MPL/2.0/. */
@@ -630,7 +645,13 @@ index 0000000000..7fe6a544a9
 +
 +class NrSocketProxyConfig;
 +
++namespace dom {
++class UDPSocketChild;
++}
++
 +namespace net {
++
++class LoadInfoArgs;
 +
 +// Camoufox: what a UDP ASSOCIATE tells the ICE socket it serves, on the socket
 +// thread. OnRelayFailed() ends it: a proxy that is not SOCKS5, one that
@@ -661,11 +682,17 @@ index 0000000000..7fe6a544a9
 +  static already_AddRefed<WebrtcUdpAssociation> Start(
 +      WebrtcUdpAssociationOwner* aOwner,
 +      const std::shared_ptr<NrSocketProxyConfig>& aConfig);
++  static already_AddRefed<WebrtcUdpAssociation> Start(
++      WebrtcUdpAssociationOwner* aOwner, const LoadInfoArgs& aLoadInfo);
++  // From the content process, where ICE runs since Firefox 161: the parent
++  // that owns aChild's socket makes the association and relays through it.
++  static void StartInParent(dom::UDPSocketChild* aChild,
++                            const std::shared_ptr<NrSocketProxyConfig>& aConfig);
 +  void Close();
 +
 + private:
 +  WebrtcUdpAssociation(WebrtcUdpAssociationOwner* aOwner,
-+                       const std::shared_ptr<NrSocketProxyConfig>& aConfig);
++                       const LoadInfoArgs& aLoadInfo);
 +  ~WebrtcUdpAssociation();
 +
 +  void Lookup();
@@ -678,7 +705,7 @@ index 0000000000..7fe6a544a9
 +  enum class Step { Lookup, Greeting, Auth, Reply, Associated, Done };
 +  Step mStep = Step::Lookup;
 +  WebrtcUdpAssociationOwner* mOwner;
-+  std::shared_ptr<NrSocketProxyConfig> mConfig;
++  std::unique_ptr<LoadInfoArgs> mLoadInfo;
 +  nsCString mUsername;
 +  nsCString mPassword;
 +  nsCOMPtr<nsIEventTarget> mSocketThread;
@@ -759,10 +786,12 @@ index 28458be..06b2e75 100644
  
  NS_IMETHODIMP
 diff --git a/dom/media/webrtc/transport/nr_socket_prsock.cpp b/dom/media/webrtc/transport/nr_socket_prsock.cpp
-index 31edb3b..d095d7f 100644
 --- a/dom/media/webrtc/transport/nr_socket_prsock.cpp
 +++ b/dom/media/webrtc/transport/nr_socket_prsock.cpp
-@@ -1000,6 +1000,223 @@ abort:
+@@ -997,12 +997,229 @@ abort:
+     delete sock;
+   }
+ 
    return (_status);
  }
  
@@ -986,7 +1015,114 @@ index 31edb3b..d095d7f 100644
  NS_IMPL_ISUPPORTS(NrUdpSocketIpcProxy, nsIUDPSocketInternal)
  
  nsresult NrUdpSocketIpcProxy::Init(const RefPtr<NrUdpSocketIpc>& socket) {
-@@ -1599,9 +1816,10 @@ int NrSocketBase::CreateSocket(
+   nsresult rv;
+   sts_thread_ = do_GetService(NS_SOCKETTRANSPORTSERVICE_CONTRACTID, &rv);
+   if (NS_FAILED(rv)) {
+@@ -1285,16 +1502,30 @@ int NrUdpSocketIpc::sendto(const void* msg, size_t len, int flags,
+ 
+   // Block outgoing packets to ports that are not allowed for webrtc, the same
+   // way NrSocket::sendto does for sockets we own. This is the content process,
+   // so it is not a trust boundary; STUNUDPSocketFilter enforces the same
+   // restriction in the parent process. Drop the packet, but report success so
+   // the caller does not retry.
+-  if (IsForbiddenAddress(to) || RefusesDestination(to)) {
++  // Camoufox: a relayed socket leaves the choice to the parent, which holds
++  // the relay (UDPSocketParent::RecvOutgoingRelayData).
++  if (IsForbiddenAddress(to) || (!relay_config_ && RefusesDestination(to))) {
+     return 0;
+   }
+ 
++  // A STUN or TURN server given by host name has a placeholder address; the
++  // proxy resolves the name, never this machine. It resolves it to one address
++  // of its choosing, so only the IPv4 socket asks by name, as it alone would
++  // on an IPv4 exit.
++  nsCString relayHost;
++  if (relay_config_ && to->fqdn[0] && nr_transport_addr_is_wildcard(to)) {
++    if (my_addr_.ip_version != NR_IPV4 || strlen(to->fqdn) > 255) {
++      return R_REJECTED;
++    }
++    relayHost.Assign(to->fqdn);
++  }
++
+   int r;
+   net::NetAddr addr;
+   if ((r = nr_transport_addr_to_netaddr(to, &addr))) {
+     return r;
+   }
+ 
+@@ -1302,12 +1533,21 @@ int NrUdpSocketIpc::sendto(const void* msg, size_t len, int flags,
+     return R_WOULDBLOCK;
+   }
+ 
+   auto buf = std::make_unique<MediaPacket>();
+   buf->Copy(static_cast<const uint8_t*>(msg), len);
+ 
++  if (relay_config_) {
++    RUN_ON_THREAD(io_thread_,
++                  mozilla::WrapRunnable(RefPtr<NrUdpSocketIpc>(this),
++                                        &NrUdpSocketIpc::sendto_relay_i, addr,
++                                        relayHost, std::move(buf)),
++                  NS_DISPATCH_NORMAL);
++    return 0;
++  }
++
+   RUN_ON_THREAD(
+       io_thread_,
+       mozilla::WrapRunnable(RefPtr<NrUdpSocketIpc>(this),
+                             &NrUdpSocketIpc::sendto_i, addr, std::move(buf)),
+       NS_DISPATCH_NORMAL);
+   return 0;
+@@ -1470,12 +1710,17 @@ void NrUdpSocketIpc::create_i(const nsACString& host, const uint16_t port) {
+                                     /* send buffer size */ minBuffSize))) {
+     err_ = true;
+     MOZ_ASSERT(false, "Failed to create UDP socket");
+     mon.NotifyAll();
+     return;
+   }
++#if defined(MOZILLA_INTERNAL_API)
++  if (relay_config_) {
++    net::WebrtcUdpAssociation::StartInParent(socket_child_, relay_config_);
++  }
++#endif
+ }
+ 
+ void NrUdpSocketIpc::connect_i(const nsACString& host, const uint16_t port) {
+   ASSERT_ON_THREAD(io_thread_);
+   nsresult rv;
+   ReentrantMonitorAutoEnter mon(monitor_);
+@@ -1505,12 +1750,28 @@ void NrUdpSocketIpc::sendto_i(const net::NetAddr& addr,
+   if (NS_FAILED(
+           socket_child_->SendWithAddress(&addr, buf->data(), buf->len()))) {
+     err_ = true;
+   }
+ }
+ 
++void NrUdpSocketIpc::sendto_relay_i(const net::NetAddr& addr,
++                                    const nsCString& host,
++                                    UniquePtr<MediaPacket> buf) {
++  ASSERT_ON_THREAD(io_thread_);
++
++  ReentrantMonitorAutoEnter mon(monitor_);
++
++  if (!socket_child_ || !socket_child_->CanSend()) {
++    err_ = true;
++    return;
++  }
++  nsTArray<uint8_t> data;
++  data.AppendElements(buf->data(), buf->len());
++  (void)socket_child_->SendOutgoingRelayData(data, addr, host);
++}
++
+ void NrUdpSocketIpc::close_i() {
+   ASSERT_ON_THREAD(io_thread_);
+ 
+   if (socket_child_) {
+     socket_child_->Close();
+     socket_child_ = nullptr;
+@@ -1596,15 +1857,16 @@ int NrSocketBase::CreateSocket(
+     const std::shared_ptr<NrSocketProxyConfig>& config) {
+   int r, _status;
+   uint16_t port = 0;
    std::optional<std::pair<uint16_t, uint16_t>> ports;
    // Camoufox: behind a proxy, stock Firefox refuses UDP outright, which leaves
    // a page with no host candidate and no connection even to a peer on this
@@ -1000,7 +1136,13 @@ index 31edb3b..d095d7f 100644
        config && config->GetForceProxy() && addr->protocol == IPPROTO_UDP;
  
    if (IsForbiddenAddress(addr)) {
-@@ -1635,7 +1853,13 @@ int NrSocketBase::CreateSocket(
+     ABORT(R_REJECTED);
+   }
+ 
+@@ -1632,22 +1894,34 @@ int NrSocketBase::CreateSocket(
+       nr_transport_addr_fmt_addr_string(&bindAddr);
+     }
+ 
      // create IPC bridge for content process
      if (XRE_IsParentProcess()) {
        // TODO: Make NrTcpSocket work on the parent process
@@ -1015,7 +1157,15 @@ index 31edb3b..d095d7f 100644
      } else {
        if (addr->protocol == IPPROTO_TCP) {
          *sock = new NrTcpSocket(config);
-@@ -1644,7 +1868,7 @@ int NrSocketBase::CreateSocket(
+       } else {
+-        *sock = new NrUdpSocketIpc();
++        RefPtr<NrUdpSocketIpc> udp = new NrUdpSocketIpc();
++        // Camoufox: ICE runs here since Firefox 161 removed the socket
++        // process, and the parent, which owns the socket, relays it.
++        if (hostOnly) {
++          udp->SetRelay(config);
++        }
++        *sock = udp;
        }
      }
  
@@ -1024,7 +1174,13 @@ index 31edb3b..d095d7f 100644
      r = (*sock)->create(ports ? &bindAddr : addr);
      if (!r) break;
    }
-@@ -1658,11 +1882,16 @@ abort:
+   if (r) ABORT(r);
+ 
+   _status = 0;
+@@ -1655,17 +1929,22 @@ abort:
+   if (_status) {
+     *sock = nullptr;
+   }
    return _status;
  }
  
@@ -1043,11 +1199,16 @@ index 31edb3b..d095d7f 100644
  bool NrSocketBase::IsForbiddenAddress(const nr_transport_addr* addr) {
    uint16_t port;
    int r;
+ 
+   r = nr_transport_addr_get_port(addr, &port);
+   if (r) {
 diff --git a/dom/media/webrtc/transport/nr_socket_prsock.h b/dom/media/webrtc/transport/nr_socket_prsock.h
-index bfd5a26..c1a6abd 100644
 --- a/dom/media/webrtc/transport/nr_socket_prsock.h
 +++ b/dom/media/webrtc/transport/nr_socket_prsock.h
-@@ -43,6 +43,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+@@ -40,12 +40,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ // Implementation of nICEr/nr_socket that is tied to the Gecko
+ // SocketTransportService.
+ 
  #ifndef nr_socket_prsock_
  #define nr_socket_prsock_
  
@@ -1055,7 +1216,13 @@ index bfd5a26..c1a6abd 100644
  #include <memory>
  #include <queue>
  
-@@ -66,6 +67,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ #include "m_cpp_utils.h"
+ #include "mediapacket.h"
+ #include "mozilla/ClearOnShutdown.h"
+@@ -63,12 +64,16 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ #include "prio.h"
+ 
+ // nICEr includes
  #include "async_wait.h"
  #include "transport_addr.h"
  
@@ -1066,7 +1233,13 @@ index bfd5a26..c1a6abd 100644
  // Stub declaration for nICEr type
  typedef struct nr_socket_vtbl_ nr_socket_vtbl;
  typedef struct nr_socket_ nr_socket;
-@@ -134,11 +139,16 @@ class NrSocketBase {
+ 
+ #if defined(MOZILLA_INTERNAL_API)
+ namespace mozilla {
+@@ -131,17 +136,22 @@ class NrSocketBase {
+   static TimeStamp long_term_violation_time();
+   const nr_transport_addr& my_addr() const { return my_addr_; }
+ 
    void fire_callback(int how);
  
   protected:
@@ -1085,12 +1258,19 @@ index bfd5a26..c1a6abd 100644
    nr_transport_addr my_addr_;
  
   private:
-@@ -195,6 +205,55 @@ class NrSocket : public NrSocketBase, public nsASocketHandler {
+   NR_async_cb cbs_[NR_ASYNC_WAIT_WRITE + 1];
+   void* cb_args_[NR_ASYNC_WAIT_WRITE + 1];
+   uint32_t poll_flags_;
+@@ -192,12 +202,62 @@ class NrSocket : public NrSocketBase, public nsASocketHandler {
+   DISALLOW_COPY_ASSIGN(NrSocket);
+ 
+   PRFileDesc* fd_;
    nsCOMPtr<nsIEventTarget> ststhread_;
  };
  
 +#if defined(MOZILLA_INTERNAL_API)
-+// Camoufox: an ICE UDP socket behind a proxy, in the socket process. Every
++// Camoufox: an ICE UDP socket behind a proxy, when ICE runs in the parent
++// (in the content process, UDPSocketParent relays the same way). Every
 +// datagram that would leave this host goes through a UDP ASSOCIATE relay on
 +// the context's SOCKS5 proxy, or nowhere: the local network is no exception,
 +// as a machine at the proxy's exit has none of this one's. Until the relay is
@@ -1141,6 +1321,60 @@ index bfd5a26..c1a6abd 100644
  struct nr_udp_message {
    nr_udp_message(const PRNetAddr& from, UniquePtr<MediaPacket>&& data)
        : from(from), data(std::move(data)) {}
+ 
+   NS_INLINE_DECL_THREADSAFE_REFCOUNTING(nr_udp_message);
+ 
+@@ -245,12 +305,19 @@ class NrUdpSocketIpc : public NrSocketIpc {
+   NS_IMETHODIMP CallListenerOpened();
+   NS_IMETHODIMP CallListenerConnected();
+   NS_IMETHODIMP CallListenerClosed();
+ 
+   NrUdpSocketIpc();
+ 
++  // Camoufox: behind a proxy, every datagram goes to the parent with its
++  // destination, and the parent relays it through the proxy's SOCKS5 UDP
++  // ASSOCIATE, keeps it on this host, or drops it (UDPSocketParent).
++  void SetRelay(const std::shared_ptr<NrSocketProxyConfig>& aConfig) {
++    relay_config_ = aConfig;
++  }
++
+   // Implementations of the NrSocketBase APIs
+   virtual int create(nr_transport_addr* addr) override;
+   virtual int sendto(const void* msg, size_t len, int flags,
+                      const nr_transport_addr* to) override;
+   virtual int recvfrom(void* buf, size_t maxlen, size_t* len, int flags,
+                        nr_transport_addr* from) override;
+@@ -272,12 +339,14 @@ class NrUdpSocketIpc : public NrSocketIpc {
+       MOZ_REQUIRES(monitor_);  // Set the local address from parent info.
+ 
+   // Main or private thread executors of the NrSocketBase APIs
+   void create_i(const nsACString& host, const uint16_t port);
+   void connect_i(const nsACString& host, const uint16_t port);
+   void sendto_i(const net::NetAddr& addr, UniquePtr<MediaPacket> buf);
++  void sendto_relay_i(const net::NetAddr& addr, const nsCString& host,
++                      UniquePtr<MediaPacket> buf);
+   void close_i();
+ #if defined(MOZILLA_INTERNAL_API) && !defined(MOZILLA_XPCOMRT_API)
+   void destroy_i();
+ #endif
+   // STS thread executor
+   void recv_callback_s(RefPtr<nr_udp_message> msg);
+@@ -285,12 +354,15 @@ class NrUdpSocketIpc : public NrSocketIpc {
+   ReentrantMonitor monitor_ MOZ_UNANNOTATED;  // protects err_and state_
+   bool err_;
+   NrSocketIpcState state_;
+ 
+   std::queue<RefPtr<nr_udp_message>> received_msgs_;
+ 
++  // Set before create(), then only read.
++  std::shared_ptr<NrSocketProxyConfig> relay_config_;
++
+   // only accessed from the io_thread
+   RefPtr<dom::UDPSocketChild> socket_child_;
+ };
+ 
+ // The socket child holds onto one of these, which just passes callbacks
+ // through and makes sure the ref to the NrSocketIpc is released on STS.
 diff --git a/dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_candidate.cpp b/dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_candidate.cpp
 index 5f250a5158..d2b347e93d 100644
 --- a/dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_candidate.cpp
@@ -1458,3 +1692,581 @@ index 5dff98a..6b8e890 100644
  };
  
  }  // namespace net
+diff --git a/dom/network/PUDPSocket.ipdl b/dom/network/PUDPSocket.ipdl
+--- a/dom/network/PUDPSocket.ipdl
++++ b/dom/network/PUDPSocket.ipdl
+@@ -3,12 +3,13 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ include protocol PNecko;
+ include protocol PBackground;
+ 
+ include IPCStream;
++include NeckoChannelParams;
+ 
+ include "mozilla/net/NeckoMessageUtils.h";
+ include "mozilla/net/DNS.h";
+ include "prio.h";
+ include "mozilla/dom/network/UDPSocketParent.h";
+ include "mozilla/dom/network/UDPSocketChild.h";
+@@ -44,12 +45,20 @@ parent:
+   async Bind(UDPAddressInfo addressInfo, bool addressReuse, bool loopback,
+              uint32_t recvBufferSize, uint32_t sendBufferSize);
+   async Connect(UDPAddressInfo addressInfo);
+ 
+   async OutgoingData(UDPData data, UDPSocketAddr addr);
+ 
++  // Camoufox: an ICE socket behind a proxy (webrtc-socks5-udp). The parent
++  // makes a SOCKS5 UDP ASSOCIATE on the proxy the tab's loads use, and every
++  // datagram the socket sends with OutgoingRelayData goes through that relay,
++  // or stays on this host, or goes nowhere. aHost names a STUN or TURN server
++  // the proxy resolves, in place of aAddr's placeholder.
++  async StartRelay(LoadInfoArgs loadInfo);
++  async OutgoingRelayData(uint8_t[] data, NetAddr addr, nsCString host);
++
+   async JoinMulticast(nsCString multicastAddress, nsCString iface);
+   async LeaveMulticast(nsCString multicastAddress, nsCString iface);
+ 
+   async Close();
+ 
+   async RequestDelete();
+diff --git a/dom/network/UDPSocketParent.cpp b/dom/network/UDPSocketParent.cpp
+--- a/dom/network/UDPSocketParent.cpp
++++ b/dom/network/UDPSocketParent.cpp
+@@ -1,11 +1,14 @@
+ /* This Source Code Form is subject to the terms of the Mozilla Public
+  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
+  * You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ #include "UDPSocketParent.h"
++#ifdef MOZ_WEBRTC
++#  include "transport/WebrtcUdpAssociation.h"
++#endif
+ 
+ #include "UDPSocket.h"
+ #include "mozilla/dom/ContentParent.h"
+ #include "mozilla/ipc/InputStreamUtils.h"
+ #include "mozilla/ipc/PBackgroundParent.h"
+ #include "mozilla/net/DNS.h"
+@@ -25,12 +28,80 @@ namespace mozilla {
+ using namespace net;
+ 
+ namespace dom {
+ 
+ NS_IMPL_ISUPPORTS(UDPSocketParent, nsIUDPSocketListener)
+ 
++// RFC 1928 §7: RSV, FRAG, ATYP, then a host name of up to 255 bytes and a port.
++static constexpr size_t kRelayHeaderMax = 4 + 1 + 255 + 2;
++// Datagrams kept while the association is made; a gather sends a handful.
++static constexpr size_t kRelayPendingMax = 64;
++static constexpr size_t kNamedRequestsMax = 256;
++
++#ifdef MOZ_WEBRTC
++// The association reports on the socket thread; this socket lives on its
++// actor's thread.
++class UDPSocketParent::RelayOwner final
++    : public mozilla::net::WebrtcUdpAssociationOwner {
++ public:
++  NS_INLINE_DECL_THREADSAFE_REFCOUNTING(RelayOwner)
++
++  RelayOwner(UDPSocketParent* aParent, nsISerialEventTarget* aTarget)
++      : mParent(aParent), mTarget(aTarget) {}
++
++  void OnRelayReady(const NetAddr& aRelay) override {
++    RefPtr<RelayOwner> self = this;
++    mTarget->Dispatch(NS_NewRunnableFunction(
++        "UDPSocketParent::OnRelayReady", [self, aRelay]() {
++          if (self->mParent) {
++            self->mParent->OnRelayReady(aRelay);
++          }
++        }));
++  }
++  void OnRelayFailed() override {
++    RefPtr<RelayOwner> self = this;
++    mTarget->Dispatch(
++        NS_NewRunnableFunction("UDPSocketParent::OnRelayFailed", [self]() {
++          if (self->mParent) {
++            self->mParent->OnRelayFailed();
++          }
++        }));
++  }
++
++  // Only on the actor's thread.
++  RefPtr<UDPSocketParent> mParent;
++
++ private:
++  ~RelayOwner() override { MOZ_ASSERT(!mParent); }
++  const nsCOMPtr<nsISerialEventTarget> mTarget;
++};
++#else
++class UDPSocketParent::RelayOwner {
++ public:
++  NS_INLINE_DECL_REFCOUNTING(RelayOwner)
++  RefPtr<UDPSocketParent> mParent;
++
++ private:
++  ~RelayOwner() = default;
++};
++#endif
++
++static bool SameHost(const NetAddr& aA, const NetAddr& aB) {
++  if (aA.raw.family != aB.raw.family) {
++    return false;
++  }
++  if (aA.raw.family == AF_INET) {
++    return aA.inet.ip == aB.inet.ip;
++  }
++  if (aA.raw.family == AF_INET6) {
++    return !memcmp(&aA.inet6.ip, &aB.inet6.ip, sizeof(aA.inet6.ip));
++  }
++  return false;
++}
++
++
+ UDPSocketParent::UDPSocketParent(PBackgroundParent* aManager)
+     : mBackgroundManager(aManager), mIPCOpen(true) {}
+ 
+ UDPSocketParent::UDPSocketParent(PNeckoParent* aManager)
+     : mBackgroundManager(nullptr), mIPCOpen(true) {}
+ 
+@@ -102,12 +173,13 @@ mozilla::ipc::IPCResult UDPSocketParent::RecvBind(
+     return IPC_OK();
+   }
+ 
+   UDPSOCKET_LOG(
+       ("%s: SendCallbackOpened: %s:%u", __FUNCTION__, addr.get(), port));
+   mAddress = {addr, port};
++  localAddr->GetNetAddr(&mLocalAddr);
+   (void)SendCallbackOpened(UDPAddressInfo(addr, port));
+ 
+   return IPC_OK();
+ }
+ 
+ nsresult UDPSocketParent::BindInternal(const nsCString& aHost,
+@@ -448,12 +520,13 @@ mozilla::ipc::IPCResult UDPSocketParent::RecvLeaveMulticast(
+   }
+ 
+   return IPC_OK();
+ }
+ 
+ mozilla::ipc::IPCResult UDPSocketParent::RecvClose() {
++  EndRelay();
+   if (!mSocket) {
+     return IPC_OK();
+   }
+ 
+   nsresult rv = mSocket->Close();
+   mSocket = nullptr;
+@@ -468,12 +541,13 @@ mozilla::ipc::IPCResult UDPSocketParent::RecvRequestDelete() {
+   return IPC_OK();
+ }
+ 
+ void UDPSocketParent::ActorDestroy(ActorDestroyReason why) {
+   MOZ_ASSERT(mIPCOpen);
+   mIPCOpen = false;
++  EndRelay();
+   if (mSocket) {
+     mSocket->Close();
+   }
+   mSocket = nullptr;
+ }
+ 
+@@ -484,12 +558,16 @@ UDPSocketParent::OnPacketReceived(nsIUDPSocket* aSocket,
+                                   nsIUDPMessage* aMessage) {
+   // receiving packet from remote host, forward the message content to child
+   // process
+   if (!mIPCOpen) {
+     return NS_OK;
+   }
++  if (mRelaySocket && aSocket == mRelaySocket) {
++    OnRelayedPacket(aMessage);
++    return NS_OK;
++  }
+ 
+   uint16_t port;
+   nsCString ip;
+   nsCOMPtr<nsINetAddr> fromAddr;
+   aMessage->GetFromAddr(getter_AddRefs(fromAddr));
+   fromAddr->GetPort(&port);
+@@ -531,19 +609,279 @@ UDPSocketParent::OnPacketReceived(nsIUDPSocket* aSocket,
+ 
+   return NS_OK;
+ }
+ 
+ NS_IMETHODIMP
+ UDPSocketParent::OnStopListening(nsIUDPSocket* aSocket, nsresult aStatus) {
++  if (mRelaySocket && aSocket == mRelaySocket) {
++    return NS_OK;
++  }
+   // underlying socket is dead, send state update to child process
+   if (mIPCOpen) {
+     (void)SendCallbackClosed();
+   }
+   return NS_OK;
+ }
+ 
++// Camoufox (webrtc-socks5-udp): since Firefox 161 removed the socket process,
++// ICE runs in the content process and its UDP socket lives here. Behind a
++// proxy, every datagram that would leave this host goes through a UDP
++// ASSOCIATE relay on the tab's SOCKS5 proxy, or nowhere: the local network is
++// no exception, as a machine at the proxy's exit has none of this one's. Until
++// the relay is ready a datagram waits, and when the proxy cannot carry UDP (an
++// HTTP proxy, or SOCKS5 refusing UDP ASSOCIATE) it is dropped, so STUN and
++// checks time out as they do on a machine whose UDP is blocked. Only a
++// datagram that stays on this host (loopback, or the socket's own address: the
++// other end of a page's local connection) leaves from the socket itself. The
++// STUN filter sees every datagram as it would without the relay.
++
++bool UDPSocketParent::StaysOnHost(const NetAddr& aAddr) const {
++  return aAddr.IsLoopbackAddr() || SameHost(aAddr, mLocalAddr);
++}
++
++mozilla::ipc::IPCResult UDPSocketParent::RecvStartRelay(
++    const mozilla::net::LoadInfoArgs& aLoadInfo) {
++  if (!mFilter) {
++    return IPC_FAIL(this, "a relay is for ICE sockets only");
++  }
++  if (mRelayState != RelayState::None) {
++    return IPC_OK();
++  }
++#ifdef MOZ_WEBRTC
++  mRelayState = RelayState::Associating;
++  mRelayOwner = new RelayOwner(this, GetCurrentSerialEventTarget());
++  mAssociation =
++      mozilla::net::WebrtcUdpAssociation::Start(mRelayOwner, aLoadInfo);
++#else
++  mRelayState = RelayState::Failed;
++#endif
++  return IPC_OK();
++}
++
++void UDPSocketParent::OnRelayReady(const NetAddr& aRelay) {
++  if (mRelayState != RelayState::Associating || !mSocket) {
++    return;
++  }
++  nsresult rv;
++  nsCOMPtr<nsIUDPSocket> sock =
++      do_CreateInstance("@mozilla.org/network/udp-socket;1", &rv);
++  NetAddr local;
++  memset(&local, 0, sizeof(local));
++  local.raw.family = aRelay.raw.family;
++  if (NS_SUCCEEDED(rv)) {
++    rv = sock->InitWithAddress(&local, mPrincipal, false,
++                               /* optional_argc = */ 1);
++  }
++  if (NS_SUCCEEDED(rv)) {
++    rv = sock->AsyncListen(this);
++  }
++  if (NS_FAILED(rv)) {
++    if (sock) {
++      sock->Close();
++    }
++    return OnRelayFailed();
++  }
++  mRelaySocket = std::move(sock);
++  mRelayAddr = aRelay;
++  mRelayState = RelayState::Relaying;
++  UDPSOCKET_LOG(("%s: UDP of %s:%u goes through the proxy's relay", __FUNCTION__,
++                 mAddress.addr().get(), mAddress.port()));
++  for (const nsTArray<uint8_t>& datagram : mRelayPending) {
++    uint32_t count;
++    (void)mRelaySocket->SendWithAddress(&mRelayAddr, datagram.Elements(),
++                                        datagram.Length(), &count);
++  }
++  mRelayPending.Clear();
++}
++
++void UDPSocketParent::OnRelayFailed() {
++  if (mRelayState == RelayState::None) {
++    return;
++  }
++  UDPSOCKET_LOG(("%s: UDP of %s:%u stays on this host: the proxy carries no UDP",
++                 __FUNCTION__, mAddress.addr().get(), mAddress.port()));
++  EndRelay();
++  mRelayState = RelayState::Failed;
++}
++
++void UDPSocketParent::EndRelay() {
++  if (mRelayState == RelayState::None) {
++    return;
++  }
++  // The owner may hold the last reference to this socket.
++  RefPtr<UDPSocketParent> kungFuDeathGrip = this;
++  mRelayState = RelayState::Failed;
++  mRelayPending.Clear();
++#ifdef MOZ_WEBRTC
++  if (mRelayOwner) {
++    mRelayOwner->mParent = nullptr;
++  }
++  if (mAssociation) {
++    // On the socket thread, where it reports; the owner outlives it there.
++    RefPtr<mozilla::net::WebrtcUdpAssociation> association =
++        std::move(mAssociation);
++    RefPtr<RelayOwner> owner = mRelayOwner;
++    (void)GetSTSThread()->Dispatch(NS_NewRunnableFunction(
++        "UDPSocketParent::EndRelay",
++        [association, owner]() { association->Close(); }));
++  }
++#endif
++  mRelayOwner = nullptr;
++  if (mRelaySocket) {
++    mRelaySocket->Close();
++    mRelaySocket = nullptr;
++  }
++}
++
++mozilla::ipc::IPCResult UDPSocketParent::RecvOutgoingRelayData(
++    nsTArray<uint8_t>&& aData, const NetAddr& aAddr, const nsACString& aHost) {
++  if (!mFilter || mRelayState == RelayState::None) {
++    return IPC_FAIL(this, "relay data without a relay");
++  }
++  if (!mSocket) {
++    return IPC_OK();
++  }
++  const bool byName = !aHost.IsEmpty();
++  if (byName && (aHost.Length() > 255 || aAddr.raw.family != AF_INET)) {
++    return IPC_OK();
++  }
++
++  bool allowed = false;
++  nsresult rv =
++      mFilter->FilterPacket(&aAddr, aData.Elements(), aData.Length(),
++                            nsISocketFilter::SF_OUTGOING, &allowed);
++  if (NS_WARN_IF(NS_FAILED(rv)) || !allowed) {
++    return IPC_FAIL(this, "Content tried to send non STUN packet");
++  }
++
++  if (!byName && StaysOnHost(aAddr)) {
++    Send(aData, UDPSocketAddr(aAddr));
++    return IPC_OK();
++  }
++  if (mRelayState == RelayState::Failed) {
++    return IPC_OK();
++  }
++
++  if (byName && aData.Length() >= 20) {
++    if (mNamedRequests.Length() >= kNamedRequestsMax) {
++      mNamedRequests.RemoveElementAt(0);
++    }
++    NamedRequest* request = mNamedRequests.AppendElement();
++    memcpy(request->mId, aData.Elements() + 8, sizeof(request->mId));
++    request->mAddr = aAddr;
++  }
++
++  uint8_t header[kRelayHeaderMax] = {0, 0, 0};
++  size_t h = 3;
++  uint16_t nport;
++  if (byName) {
++    header[h++] = 3;
++    header[h++] = static_cast<uint8_t>(aHost.Length());
++    memcpy(header + h, aHost.BeginReading(), aHost.Length());
++    h += aHost.Length();
++    nport = aAddr.inet.port;
++  } else if (aAddr.raw.family == AF_INET) {
++    header[h++] = 1;
++    memcpy(header + h, &aAddr.inet.ip, 4);
++    h += 4;
++    nport = aAddr.inet.port;
++  } else if (aAddr.raw.family == AF_INET6) {
++    header[h++] = 4;
++    memcpy(header + h, &aAddr.inet6.ip, 16);
++    h += 16;
++    nport = aAddr.inet6.port;
++  } else {
++    return IPC_OK();
++  }
++  memcpy(header + h, &nport, 2);
++  h += 2;
++  nsTArray<uint8_t> datagram(h + aData.Length());
++  datagram.AppendElements(header, h);
++  datagram.AppendElements(aData);
++
++  if (mRelayState == RelayState::Associating) {
++    if (mRelayPending.Length() < kRelayPendingMax) {
++      mRelayPending.AppendElement(std::move(datagram));
++    }
++    return IPC_OK();
++  }
++  uint32_t count;
++  (void)mRelaySocket->SendWithAddress(&mRelayAddr, datagram.Elements(),
++                                      datagram.Length(), &count);
++  return IPC_OK();
++}
++
++void UDPSocketParent::OnRelayedPacket(nsIUDPMessage* aMessage) {
++  nsCOMPtr<nsINetAddr> fromAddr;
++  aMessage->GetFromAddr(getter_AddRefs(fromAddr));
++  NetAddr source;
++  if (!fromAddr || NS_FAILED(fromAddr->GetNetAddr(&source))) {
++    return;
++  }
++  // Only the relay speaks for the internet, and only unfragmented.
++  if (!(source == mRelayAddr)) {
++    return;
++  }
++  nsCString data;
++  aMessage->GetData(data);
++  const uint8_t* p = reinterpret_cast<const uint8_t*>(data.get());
++  const size_t got = data.Length();
++  if (got < 4 || p[0] || p[1] || p[2]) {
++    return;
++  }
++  NetAddr from;
++  memset(&from, 0, sizeof(from));
++  size_t header;
++  if (p[3] == 1 && got >= 10) {
++    from.inet.family = AF_INET;
++    memcpy(&from.inet.ip, p + 4, 4);
++    memcpy(&from.inet.port, p + 8, 2);
++    header = 10;
++  } else if (p[3] == 4 && got >= 22) {
++    from.inet6.family = AF_INET6;
++    memcpy(&from.inet6.ip, p + 4, 16);
++    memcpy(&from.inet6.port, p + 20, 2);
++    header = 22;
++  } else {
++    return;
++  }
++  const uint8_t* payload = p + header;
++  const uint32_t len = got - header;
++
++  bool allowed = false;
++  nsresult rv = mFilter->FilterPacket(&from, payload, len,
++                                      nsISocketFilter::SF_INCOMING, &allowed);
++  if (NS_SUCCEEDED(rv) && !allowed && len >= 20) {
++    // The answer to a request sent by name, known to the filter by the
++    // placeholder address the request went to.
++    for (size_t i = 0; i < mNamedRequests.Length(); ++i) {
++      if (!memcmp(mNamedRequests[i].mId, payload + 8, 12)) {
++        rv = mFilter->FilterPacket(&mNamedRequests[i].mAddr, payload, len,
++                                   nsISocketFilter::SF_INCOMING, &allowed);
++        if (NS_SUCCEEDED(rv) && allowed) {
++          mNamedRequests.RemoveElementAt(i);
++        }
++        break;
++      }
++    }
++  }
++  if (NS_FAILED(rv) || !allowed) {
++    return;
++  }
++
++  char ip[kNetAddrMaxCStrBufSize] = {0};
++  from.ToStringBuffer(ip, sizeof(ip));
++  uint16_t port = 0;
++  from.GetPort(&port);
++  nsTArray<uint8_t> array;
++  if (!array.AppendElements(payload, len, fallible)) {
++    return;
++  }
++  (void)SendCallbackReceivedData(UDPAddressInfo(nsCString(ip), port), array);
++}
++
+ void UDPSocketParent::FireInternalError(uint32_t aLineNo) {
+   if (!mIPCOpen) {
+     return;
+   }
+ 
+   (void)SendCallbackError("Internal error"_ns, nsLiteralCString(__FILE__),
+diff --git a/dom/network/UDPSocketParent.h b/dom/network/UDPSocketParent.h
+--- a/dom/network/UDPSocketParent.h
++++ b/dom/network/UDPSocketParent.h
+@@ -4,19 +4,22 @@
+ 
+ #ifndef mozilla_dom_UDPSocketParent_h_
+ #define mozilla_dom_UDPSocketParent_h_
+ 
+ #include "mozilla/dom/PermissionMessageUtils.h"
+ #include "mozilla/net/PUDPSocketParent.h"
++#include "mozilla/net/DNS.h"
++#include "nsTArray.h"
+ #include "nsCOMPtr.h"
+ #include "nsISocketFilter.h"
+ #include "nsIUDPSocket.h"
+ 
+ namespace mozilla {
+ namespace net {
+ class PNeckoParent;
++class WebrtcUdpAssociation;
+ }  // namespace net
+ 
+ namespace dom {
+ 
+ class UDPSocketParent : public mozilla::net::PUDPSocketParent,
+                         public nsIUDPSocketListener {
+@@ -43,12 +46,21 @@ class UDPSocketParent : public mozilla::net::PUDPSocketParent,
+                  const nsCOMPtr<nsIEventTarget>& aReturnThread,
+                  const UDPAddressInfo& aAddressInfo);
+ 
+   mozilla::ipc::IPCResult RecvOutgoingData(const UDPData& aData,
+                                            const UDPSocketAddr& aAddr) override;
+ 
++  // Camoufox (webrtc-socks5-udp): the relay of an ICE socket behind a proxy.
++  mozilla::ipc::IPCResult RecvStartRelay(
++      const mozilla::net::LoadInfoArgs& aLoadInfo) override;
++  mozilla::ipc::IPCResult RecvOutgoingRelayData(
++      nsTArray<uint8_t>&& aData, const NetAddr& aAddr,
++      const nsACString& aHost) override;
++  void OnRelayReady(const NetAddr& aRelay);
++  void OnRelayFailed();
++
+   mozilla::ipc::IPCResult RecvClose() override;
+   mozilla::ipc::IPCResult RecvRequestDelete() override;
+   mozilla::ipc::IPCResult RecvJoinMulticast(
+       const nsACString& aMulticastAddress,
+       const nsACString& aInterface) override;
+   mozilla::ipc::IPCResult RecvLeaveMulticast(
+@@ -68,12 +80,36 @@ class UDPSocketParent : public mozilla::net::PUDPSocketParent,
+   nsresult ConnectInternal(const nsCOMPtr<nsIUDPSocket>& aSocket,
+                            const nsCString& aHost, const uint16_t& aPort);
+   void FireInternalError(uint32_t aLineNo);
+   void SendInternalError(const nsCOMPtr<nsIEventTarget>& aThread,
+                          uint32_t aLineNo);
+ 
++  // Camoufox (webrtc-socks5-udp)
++  class RelayOwner;
++  void EndRelay();
++  void OnRelayedPacket(nsIUDPMessage* aMessage);
++  bool StaysOnHost(const NetAddr& aAddr) const;
++  enum class RelayState { None, Associating, Relaying, Failed };
++  RelayState mRelayState = RelayState::None;
++  RefPtr<RelayOwner> mRelayOwner;
++  RefPtr<mozilla::net::WebrtcUdpAssociation> mAssociation;
++  // Not bound to the host address, so it leaves from the address the control
++  // connection does, which is the only one the relay accepts.
++  nsCOMPtr<nsIUDPSocket> mRelaySocket;
++  NetAddr mRelayAddr;
++  NetAddr mLocalAddr;
++  // Datagrams, already framed, sent before the relay was ready.
++  nsTArray<nsTArray<uint8_t>> mRelayPending;
++  // STUN transactions sent to a server by name: the filter knows them by the
++  // placeholder address they went to, their answers come from a real one.
++  struct NamedRequest {
++    uint8_t mId[12];
++    NetAddr mAddr;
++  };
++  nsTArray<NamedRequest> mNamedRequests;
++
+   PBackgroundParent* mBackgroundManager;
+ 
+   bool mIPCOpen;
+   nsCOMPtr<nsIUDPSocket> mSocket;
+   nsCOMPtr<nsISocketFilter> mFilter;
+   nsCOMPtr<nsIPrincipal> mPrincipal;
+diff --git a/dom/media/webrtc/transport/build/moz.build b/dom/media/webrtc/transport/build/moz.build
+--- a/dom/media/webrtc/transport/build/moz.build
++++ b/dom/media/webrtc/transport/build/moz.build
+@@ -24,12 +24,13 @@ EXPORTS.transport += [
+     "../transportlayer.h",
+     "../transportlayerdtls.h",
+     "../transportlayerice.h",
+     "../transportlayerlog.h",
+     "../transportlayerloopback.h",
+     "../transportlayersrtp.h",
++    "../WebrtcUdpAssociation.h",
+ ]
+ 
+ include("../common.build")
+ 
+ # Add libFuzzer configuration directives
+ include("/tools/fuzzing/libfuzzer-config.mozbuild")

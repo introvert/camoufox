@@ -4,8 +4,8 @@ Camoufox's real process tree, as observed rather than assumed:
 
     python (the test)
     ├── node                  Playwright's driver
-    │   └── camoufox-bin      the browser parent
-    │       ├── Socket Process
+    │   └── camoufox-bin      the browser parent, and its networking: Firefox 161
+    │                         removed the socket process
     │       └── forkserver
     │           ├── Web Content     one per content process
     │           ├── RDD Process     media decoder
@@ -33,7 +33,6 @@ from typing import List, Optional
 
 # Names as the kernel reports them, from an observed tree.
 BROWSER = "camoufox-bin"
-SOCKET_PROCESS = "Socket Process"
 FORKSERVER = "forkserver"
 WEB_CONTENT = "Web Content"
 RDD = "RDD Process"

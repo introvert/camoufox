@@ -140,14 +140,22 @@ context:
   refuses UDP, no srflx surfaces: the page reads a machine whose UDP is
   blocked, not one that made a STUN answer up.
 
-Firefox 161 removed the socket process: the parent makes the ICE sockets and
-resolves proxies, so `NrSocketBase::CreateSocket` makes the relay socket there.
-`ProxyConfigLookup::Create` takes an optional `LoadInfoArgs`, so the parent
-resolves the proxy with the tab's load info, as it does for the tab's own
-loads, and Juggler's per-context proxy filter picks that context's proxy. The
-SOCKS5 control connection (`WebrtcUdpAssociation`) runs in the same process as
-the relay, so the proxy sees the control connection and the datagrams come
-from the same address.
+Firefox 161 removed the socket process, and ICE now runs in the content
+process (`MediaTransportHandlerLocal`), whose UDP sockets are `NrUdpSocketIpc`
+actors owned by the parent's `UDPSocketParent`. Behind a proxy,
+`NrSocketBase::CreateSocket` marks that socket for relaying: it asks the parent
+for the relay (`PUDPSocket::StartRelay`, with the tab's `LoadInfoArgs`) and
+hands it every datagram with its destination (`OutgoingRelayData`, with the
+host name of a STUN or TURN server the proxy resolves). The parent makes the
+SOCKS5 UDP ASSOCIATE (`WebrtcUdpAssociation`), runs the STUN filter on the
+datagram and its real destination as it would without the relay, then keeps it
+on this host, frames it for the relay, or drops it. Relayed answers are
+unframed and filtered by their real source before they reach the page. The
+control connection and the relay socket both live in the parent, so the proxy
+sees them from the same address. `ProxyConfigLookup::Create` takes an optional
+`LoadInfoArgs`, so the proxy is resolved with the tab's load info, as for the
+tab's own loads, and Juggler's per-context proxy filter picks that context's
+proxy. `NrUdpRelaySocket` remains for ICE in the parent.
 
 ## Backports
 
