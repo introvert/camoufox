@@ -1748,7 +1748,7 @@ diff --git a/dom/network/UDPSocketParent.cpp b/dom/network/UDPSocketParent.cpp
  #include "mozilla/ipc/InputStreamUtils.h"
  #include "mozilla/ipc/PBackgroundParent.h"
  #include "mozilla/net/DNS.h"
-@@ -25,12 +28,80 @@ namespace mozilla {
+@@ -25,12 +28,105 @@ namespace mozilla {
  using namespace net;
  
  namespace dom {
@@ -1809,6 +1809,31 @@ diff --git a/dom/network/UDPSocketParent.cpp b/dom/network/UDPSocketParent.cpp
 +};
 +#endif
 +
++// The relay socket's own listener, so nothing it reports (a datagram after
++// the relay ended, its closing) is taken for the ICE socket's.
++class UDPSocketParent::RelayListener final : public nsIUDPSocketListener {
++ public:
++  NS_DECL_THREADSAFE_ISUPPORTS
++
++  explicit RelayListener(UDPSocketParent* aParent) : mParent(aParent) {}
++
++  NS_IMETHOD OnPacketReceived(nsIUDPSocket* aSocket,
++                              nsIUDPMessage* aMessage) override {
++    mParent->OnRelayedPacket(aSocket, aMessage);
++    return NS_OK;
++  }
++  NS_IMETHOD OnStopListening(nsIUDPSocket* aSocket,
++                             nsresult aStatus) override {
++    return NS_OK;
++  }
++
++ private:
++  ~RelayListener() = default;
++  const RefPtr<UDPSocketParent> mParent;
++};
++
++NS_IMPL_ISUPPORTS(UDPSocketParent::RelayListener, nsIUDPSocketListener)
++
 +static bool SameHost(const NetAddr& aA, const NetAddr& aB) {
 +  if (aA.raw.family != aB.raw.family) {
 +    return false;
@@ -1829,7 +1854,7 @@ diff --git a/dom/network/UDPSocketParent.cpp b/dom/network/UDPSocketParent.cpp
  UDPSocketParent::UDPSocketParent(PNeckoParent* aManager)
      : mBackgroundManager(nullptr), mIPCOpen(true) {}
  
-@@ -102,12 +173,13 @@ mozilla::ipc::IPCResult UDPSocketParent::RecvBind(
+@@ -102,12 +198,13 @@ mozilla::ipc::IPCResult UDPSocketParent::RecvBind(
      return IPC_OK();
    }
  
@@ -1843,7 +1868,7 @@ diff --git a/dom/network/UDPSocketParent.cpp b/dom/network/UDPSocketParent.cpp
  }
  
  nsresult UDPSocketParent::BindInternal(const nsCString& aHost,
-@@ -448,12 +520,13 @@ mozilla::ipc::IPCResult UDPSocketParent::RecvLeaveMulticast(
+@@ -448,12 +545,13 @@ mozilla::ipc::IPCResult UDPSocketParent::RecvLeaveMulticast(
    }
  
    return IPC_OK();
@@ -1857,7 +1882,7 @@ diff --git a/dom/network/UDPSocketParent.cpp b/dom/network/UDPSocketParent.cpp
  
    nsresult rv = mSocket->Close();
    mSocket = nullptr;
-@@ -468,12 +541,13 @@ mozilla::ipc::IPCResult UDPSocketParent::RecvRequestDelete() {
+@@ -468,12 +566,13 @@ mozilla::ipc::IPCResult UDPSocketParent::RecvRequestDelete() {
    return IPC_OK();
  }
  
@@ -1871,34 +1896,7 @@ diff --git a/dom/network/UDPSocketParent.cpp b/dom/network/UDPSocketParent.cpp
    mSocket = nullptr;
  }
  
-@@ -484,12 +558,16 @@ UDPSocketParent::OnPacketReceived(nsIUDPSocket* aSocket,
-                                   nsIUDPMessage* aMessage) {
-   // receiving packet from remote host, forward the message content to child
-   // process
-   if (!mIPCOpen) {
-     return NS_OK;
-   }
-+  if (mRelaySocket && aSocket == mRelaySocket) {
-+    OnRelayedPacket(aMessage);
-+    return NS_OK;
-+  }
- 
-   uint16_t port;
-   nsCString ip;
-   nsCOMPtr<nsINetAddr> fromAddr;
-   aMessage->GetFromAddr(getter_AddRefs(fromAddr));
-   fromAddr->GetPort(&port);
-@@ -531,19 +609,279 @@ UDPSocketParent::OnPacketReceived(nsIUDPSocket* aSocket,
- 
-   return NS_OK;
- }
- 
- NS_IMETHODIMP
- UDPSocketParent::OnStopListening(nsIUDPSocket* aSocket, nsresult aStatus) {
-+  if (mRelaySocket && aSocket == mRelaySocket) {
-+    return NS_OK;
-+  }
-   // underlying socket is dead, send state update to child process
+@@ -538,12 +637,274 @@ UDPSocketParent::OnStopListening(nsIUDPSocket* aSocket, nsresult aStatus) {
    if (mIPCOpen) {
      (void)SendCallbackClosed();
    }
@@ -1955,7 +1953,7 @@ diff --git a/dom/network/UDPSocketParent.cpp b/dom/network/UDPSocketParent.cpp
 +                               /* optional_argc = */ 1);
 +  }
 +  if (NS_SUCCEEDED(rv)) {
-+    rv = sock->AsyncListen(this);
++    rv = sock->AsyncListen(new RelayListener(this));
 +  }
 +  if (NS_FAILED(rv)) {
 +    if (sock) {
@@ -2093,7 +2091,12 @@ diff --git a/dom/network/UDPSocketParent.cpp b/dom/network/UDPSocketParent.cpp
 +  return IPC_OK();
 +}
 +
-+void UDPSocketParent::OnRelayedPacket(nsIUDPMessage* aMessage) {
++void UDPSocketParent::OnRelayedPacket(nsIUDPSocket* aSocket,
++                                      nsIUDPMessage* aMessage) {
++  if (!mIPCOpen || mRelayState != RelayState::Relaying ||
++      aSocket != mRelaySocket) {
++    return;
++  }
 +  nsCOMPtr<nsINetAddr> fromAddr;
 +  aMessage->GetFromAddr(getter_AddRefs(fromAddr));
 +  NetAddr source;
@@ -2216,7 +2219,7 @@ diff --git a/dom/network/UDPSocketParent.h b/dom/network/UDPSocketParent.h
        const nsACString& aMulticastAddress,
        const nsACString& aInterface) override;
    mozilla::ipc::IPCResult RecvLeaveMulticast(
-@@ -68,12 +80,36 @@ class UDPSocketParent : public mozilla::net::PUDPSocketParent,
+@@ -68,12 +80,37 @@ class UDPSocketParent : public mozilla::net::PUDPSocketParent,
    nsresult ConnectInternal(const nsCOMPtr<nsIUDPSocket>& aSocket,
                             const nsCString& aHost, const uint16_t& aPort);
    void FireInternalError(uint32_t aLineNo);
@@ -2225,8 +2228,9 @@ diff --git a/dom/network/UDPSocketParent.h b/dom/network/UDPSocketParent.h
  
 +  // Camoufox (webrtc-socks5-udp)
 +  class RelayOwner;
++  class RelayListener;
 +  void EndRelay();
-+  void OnRelayedPacket(nsIUDPMessage* aMessage);
++  void OnRelayedPacket(nsIUDPSocket* aSocket, nsIUDPMessage* aMessage);
 +  bool StaysOnHost(const NetAddr& aAddr) const;
 +  enum class RelayState { None, Associating, Relaying, Failed };
 +  RelayState mRelayState = RelayState::None;
