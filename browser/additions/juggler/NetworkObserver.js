@@ -306,14 +306,17 @@ class NetworkRequest {
   promptAuth(aChannel, level, authInfo) {
     if (authInfo.flags & Ci.nsIAuthInformation.PREVIOUS_FAILED)
       return false;
-    const pageNetwork = this._pageNetwork;
-    if (!pageNetwork)
-      return false;
     let credentials = null;
     if (authInfo.flags & Ci.nsIAuthInformation.AUTH_PROXY) {
+      // Camoufox: answered from the channel's proxy, not its page, so traffic
+      // no page owns (the push connection a context's proxy carries) can
+      // authenticate too.
       const proxy = this._networkObserver._targetRegistry.getProxyInfo(aChannel);
       credentials = proxy ? {username: proxy.username, password: proxy.password} : null;
     } else {
+      const pageNetwork = this._pageNetwork;
+      if (!pageNetwork)
+        return false;
       // An entry without an origin answers for any; one with an origin answers
       // only for that origin. First match wins, as it does upstream. The origin
       // is read here rather than above because `hostPort` throws on a
@@ -446,8 +449,12 @@ class NetworkRequest {
     // Turns out webcompat shims might redirect to
     // SimpleChannel, so we get requests from a different channel.
     // See https://github.com/microsoft/playwright/issues/9418#issuecomment-944836244
-    if (aRequest !== this.httpChannel)
+    if (aRequest !== this.httpChannel) {
+      // The non-HTTP redirect has finished, but its original channel is still tracked.
+      this._networkObserver._channelToRequest.delete(this.httpChannel);
+      this._releaseReferences();
       return;
+    }
     try {
       this._originalListener.onStopRequest(aRequest, aStatusCode);
     } catch (e) {
@@ -464,6 +471,14 @@ class NetworkRequest {
         pageNetwork._responseStorage.addResponseBody(this, body);
       this._sendOnRequestFinished();
     } else {
+      // A request that ended part-way (NS_ERROR_NET_PARTIAL_TRANSFER from a
+      // dropped connection, say) still delivered the bytes the page read, so
+      // keep them retrievable by Network.getResponseBody; requestfailed still
+      // reports the error. Storing nothing when no chunk arrived keeps the
+      // empty-body "not found" behaviour for requests that never sent data.
+      const pageNetwork = this._pageNetwork;
+      if (pageNetwork && this._responseBodyChunks.length)
+        pageNetwork._responseStorage.addResponseBody(this, this._responseBodyChunks.join(''));
       this._sendOnRequestFailed(aStatusCode);
     }
 

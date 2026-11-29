@@ -43,6 +43,7 @@ be listed there.
 | `media-device-spoofing.patch` | `mediaDevices:*` |
 | `mobile-meta-viewport.patch` | `mobile`, `mobile:zoom` (honours `<meta name="viewport">` in mobile mode, or in RDM for an Android `isMobile` context; zooming is on for a phone unless `mobile:zoom` is false) |
 | `navigator-config-keys.patch` | `navigator.appCodeName`, `appName`, `product`, `productSub`, `vendor`, `buildID`, `cookieEnabled`, `onLine` (window, and workers where they expose them) |
+| `native-line-break.patch` | the launch OS via `GetSpoofedOS()` (no config key) |
 | `navigator-spoofing.patch` | `navigator.*` |
 | `network-patches.patch` | `headers.*`, `navigator.userAgent` |
 | `pdf-viewer-spoofing.patch` | `pdfViewerEnabled`, `navigator.plugins` (the flag and the spec's PDF plugins/MIME types follow one value unless `navigator.plugins` is set on its own) |
@@ -139,13 +140,22 @@ context:
   refuses UDP, no srflx surfaces: the page reads a machine whose UDP is
   blocked, not one that made a STUN answer up.
 
-ICE sockets live in the socket process, and proxies are resolved in the
-parent. The patch adds an optional `LoadInfoArgs` to the existing
-`PProxyConfigLookup` constructor (`netwerk/ipc`), so the parent resolves the
-proxy with the tab's load info, as it does for the tab's own loads. Juggler's
-per-context proxy filter then picks that context's proxy. The SOCKS5 control
-connection (`WebrtcUdpAssociation`) runs in the socket process, so the relay
-sees the control connection and the datagrams come from the same address.
+Firefox 161 removed the socket process, and ICE now runs in the content
+process (`MediaTransportHandlerLocal`), whose UDP sockets are `NrUdpSocketIpc`
+actors owned by the parent's `UDPSocketParent`. Behind a proxy,
+`NrSocketBase::CreateSocket` marks that socket for relaying: it asks the parent
+for the relay (`PUDPSocket::StartRelay`, with the tab's `LoadInfoArgs`) and
+hands it every datagram with its destination (`OutgoingRelayData`, with the
+host name of a STUN or TURN server the proxy resolves). The parent makes the
+SOCKS5 UDP ASSOCIATE (`WebrtcUdpAssociation`), runs the STUN filter on the
+datagram and its real destination as it would without the relay, then keeps it
+on this host, frames it for the relay, or drops it. Relayed answers are
+unframed and filtered by their real source before they reach the page. The
+control connection and the relay socket both live in the parent, so the proxy
+sees them from the same address. `ProxyConfigLookup::Create` takes an optional
+`LoadInfoArgs`, so the proxy is resolved with the tab's load info, as for the
+tab's own loads, and Juggler's per-context proxy filter picks that context's
+proxy. `NrUdpRelaySocket` remains for ICE in the parent.
 
 ## Backports
 

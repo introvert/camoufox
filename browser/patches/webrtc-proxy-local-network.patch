@@ -1,9 +1,9 @@
 diff --git a/dom/media/webrtc/transport/nr_socket_prsock.cpp b/dom/media/webrtc/transport/nr_socket_prsock.cpp
-index 824c40de63..c8bcce464c 100644
+index 00b68b0..31edb3b 100644
 --- a/dom/media/webrtc/transport/nr_socket_prsock.cpp
 +++ b/dom/media/webrtc/transport/nr_socket_prsock.cpp
-@@ -753,7 +753,7 @@ int NrSocket::sendto(const void* msg, size_t len, int flags,
-   // mtransport) or the parent process -- never the content process, which uses
+@@ -750,7 +750,7 @@ int NrSocket::sendto(const void* msg, size_t len, int flags,
+   // in the parent process, never the content process, which uses
    // NrUdpSocketIpc/NrTcpSocket (gated in NrUdpSocketIpc::sendto and enforced by
    // STUNUDPSocketFilter in the parent process).
 -  if (IsForbiddenAddress(to)) {
@@ -11,7 +11,7 @@ index 824c40de63..c8bcce464c 100644
      // Drop the packet, but report success so the caller does not retry.
      _status = 0;
      goto abort;
-@@ -1291,7 +1291,7 @@ int NrUdpSocketIpc::sendto(const void* msg, size_t len, int flags,
+@@ -1288,7 +1288,7 @@ int NrUdpSocketIpc::sendto(const void* msg, size_t len, int flags,
    // so it is not a trust boundary; STUNUDPSocketFilter enforces the same
    // restriction in the parent process. Drop the packet, but report success so
    // the caller does not retry.
@@ -20,7 +20,7 @@ index 824c40de63..c8bcce464c 100644
      return 0;
    }
  
-@@ -1600,15 +1600,17 @@ int NrSocketBase::CreateSocket(
+@@ -1597,15 +1597,17 @@ int NrSocketBase::CreateSocket(
    int r, _status;
    uint16_t port = 0;
    std::optional<std::pair<uint16_t, uint16_t>> ports;
@@ -42,7 +42,7 @@ index 824c40de63..c8bcce464c 100644
    // Camoufox: a UDP socket's port reaches the page in its ICE candidates. When
    // the identity's OS gives out ephemeral ports from another range than this
    // host does, pick one from the identity's range, at random as its kernel
-@@ -1651,6 +1653,7 @@ int NrSocketBase::CreateSocket(
+@@ -1642,6 +1644,7 @@ int NrSocketBase::CreateSocket(
        }
      }
  
@@ -50,7 +50,7 @@ index 824c40de63..c8bcce464c 100644
      r = (*sock)->create(ports ? &bindAddr : addr);
      if (!r) break;
    }
-@@ -1665,6 +1668,10 @@ abort:
+@@ -1656,6 +1659,10 @@ abort:
  }
  
  // static
@@ -62,7 +62,7 @@ index 824c40de63..c8bcce464c 100644
    uint16_t port;
    int r;
 diff --git a/dom/media/webrtc/transport/nr_socket_prsock.h b/dom/media/webrtc/transport/nr_socket_prsock.h
-index 929c68ce81..bfd5a26286 100644
+index 929c68c..bfd5a26 100644
 --- a/dom/media/webrtc/transport/nr_socket_prsock.h
 +++ b/dom/media/webrtc/transport/nr_socket_prsock.h
 @@ -134,7 +134,11 @@ class NrSocketBase {

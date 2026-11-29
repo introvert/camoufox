@@ -590,18 +590,23 @@ class Runtime {
     if (!this._debugger.onDebuggerStatement)
       this._debugger.onDebuggerStatement = this._onDebuggerStatement.bind(this);
     // Attaching can fail: `then` is whatever the worker's script left on the
-    // prototype, and that can throw or not be callable. Rejecting is the
-    // point: the entry is already in _pendingPromises, so bailing out quietly
-    // would hang the evaluate forever. Playwright relabels any evaluate error
-    // it does not recognise as "Execution context was destroyed", so the text
-    // below is for the protocol log rather than for the caller.
-    const attached = executionContext._debuggee.executeInGlobalWithBindings(
-        'p.then(() => { debugger; }, () => { debugger; })', {p: obj}, executionContext._evalOptions({useInnerBindings: true}));
+    // prototype, and that can throw or not be callable. The pending entry is
+    // already registered, so a failed attach must remove it and report an
+    // evaluation error, or the evaluate would wait forever.
+    let attached;
+    try {
+      attached = executionContext._debuggee.executeInGlobalWithBindings(
+          'p.then(() => { debugger; }, () => { debugger; })', {p: obj}, executionContext._evalOptions({useInnerBindings: true}));
+    } catch (e) {
+      attached = null;
+    }
     if (!attached || 'throw' in attached) {
       this._pendingPromises.delete(pending);
       if (!this._pendingPromises.size)
         this._debugger.onDebuggerStatement = undefined;
-      reject(new Error('Cannot await promise: failed to observe when it settles'));
+      exceptionDetails.text =
+          'Cannot await promise: failed to observe when it settles';
+      return {success: false, obj: null};
     }
     return await promise;
   }

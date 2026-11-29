@@ -1742,7 +1742,7 @@ def launch_options(
     if not _user_set_arch:
         fix_navigator_arch(config, target_os)
     if not _user_set_navigator:
-        fix_hardware_concurrency(config, can_pin=bool(pin_cpu_cores))
+        fix_hardware_concurrency(config, can_pin=bool(pin_cpu_cores), target_os=target_os)
     if not _user_set_screen_window:
         # Lift netbook-era geometry to something current hardware reports,
         # before the display clamp below so a genuinely small real monitor
@@ -1762,8 +1762,12 @@ def launch_options(
             fit = _physical_scale(config)
             clamp_screen_to_display(config, screen_cons.max_width and int(screen_cons.max_width / fit),
                                     screen_cons.max_height and int(screen_cons.max_height / fit))
-        follow_baseline_protection(config, target_os)
-        clamp_window_dimensions(config)
+
+    # Every launch, a caller's screen and window included: the config claims the
+    # avail rect the browser reports, and the window is fitted inside it.
+    follow_baseline_protection(config, target_os)
+    clamp_window_dimensions(config)
+    if not _user_set_screen_window:
         clamp_window_position(config)
 
     # Deliberately NOT setting window.history.length. It used to be pinned to a
@@ -2021,6 +2025,13 @@ def launch_options(
     else:
         requested = 'en-US'
     firefox_user_prefs.setdefault('intl.locale.requested', requested)
+
+    # Stock learns its home region from a network lookup this launch turns off,
+    # and writes it here. Without it the search service offers the region-less
+    # engine list (a German identity lacked Ecosia and Startpage) and the DoH
+    # rollout, which decides by region, never decides at all.
+    if config.get('locale:region'):
+        firefox_user_prefs.setdefault('browser.search.region', config['locale:region'])
 
     # Spoof the speech-synthesis voice list.
     #

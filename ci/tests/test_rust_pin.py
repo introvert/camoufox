@@ -78,3 +78,22 @@ def test_a_plain_alias_counts_too(tmp_path):
 def test_no_or_two_candidates_fail_rather_than_guess(tmp_path, text):
     with pytest.raises(ValueError):
         mozilla_rust_version(_tree(tmp_path, text))
+
+
+def test_a_default_list_that_holds_the_alias_counts(tmp_path):
+    # Firefox 161: the default is a list of aliases, linux64-rust among them.
+    text = RUST_YML.replace(
+        "                toolchains: null\n                default: linux64-rust\n",
+        "                toolchains:\n                    - linux64-rust-base\n"
+        "                default:\n                    - linux64-rust\n"
+        "                    - linux64-rust-base\n")
+    assert "default: linux64-rust\n" not in text
+    assert mozilla_rust_version(_tree(tmp_path, text)) == "1.95.0"
+
+
+def test_a_list_holding_only_a_longer_alias_does_not_count(tmp_path):
+    text = RUST_YML.replace(
+        "default: linux64-rust\n",
+        "default:\n                    - linux64-rust-base\n                    - linux64-rust-toolchain\n")
+    with pytest.raises(ValueError):
+        mozilla_rust_version(_tree(tmp_path, text))

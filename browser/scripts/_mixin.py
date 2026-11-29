@@ -72,10 +72,12 @@ def mozilla_rust_version(src_dir):
     with open(path, encoding='utf-8') as f:
         text = f.read()
     versions = set()
-    # One top-level entry per toolchain; the alias is either a plain value or
-    # a by-project mapping whose default is the alias.
+    # One top-level entry per toolchain; the alias is a plain value, or a
+    # by-project mapping whose default is the alias or (Firefox 161) a list
+    # that holds it.
     for entry in re.split(r'^(?=\S)', text, flags=re.MULTILINE):
-        if re.search(r'^\s+(?:toolchain-alias|default): linux64-rust$', entry, re.MULTILINE):
+        if (re.search(r'^\s+(?:toolchain-alias|default): linux64-rust$', entry, re.MULTILINE)
+                or re.search(r'^\s+default:\n(?:\s+- \S+\n)*?\s+- linux64-rust$', entry, re.MULTILINE)):
             versions.update(re.findall(r"'--channel', '(\d+\.\d+\.\d+)'", entry))
     if len(versions) != 1:
         raise ValueError(f'{path}: expected one Rust release aliased linux64-rust, '

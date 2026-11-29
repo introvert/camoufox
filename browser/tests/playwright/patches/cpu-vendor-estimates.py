@@ -101,7 +101,7 @@ STOCK = {"intel": "linux-x86_64-i7-12700h", "amd": STOCK_X86, "arm": STOCK_ARM64
 # path, so readback of every translucent pixel moved) cannot be checked
 # against them on either architecture until they are recorded again on the new
 # version, so it is reported as unverified instead of failing.
-STOCK_X86_CURRENT = "linux-x86_64-docker-epyc-7452-160.0.1"
+STOCK_X86_CURRENT = "linux-x86_64-docker-epyc-7452-161.0"
 
 OPUS_PROBE = """async () => {
   const fnv = (d) => { let h = 0x811c9dc5; for (let i = 0; i < d.length; i++) { h ^= d[i]; h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, "0"); };

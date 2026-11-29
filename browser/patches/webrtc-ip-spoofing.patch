@@ -894,7 +894,7 @@ index 215d61190d..b7d83085ea 100644
      "/dom/media/webrtc/transport/third_party/",
      "/dom/media/webrtc/transport/third_party/nICEr/src/crypto",
 diff --git a/dom/media/webrtc/transport/nr_socket_prsock.cpp b/dom/media/webrtc/transport/nr_socket_prsock.cpp
-index f15df437c8..824c40de63 100644
+index 2f7c342..00b68b0 100644
 --- a/dom/media/webrtc/transport/nr_socket_prsock.cpp
 +++ b/dom/media/webrtc/transport/nr_socket_prsock.cpp
 @@ -111,6 +111,10 @@ nrappkit copyright:
@@ -908,7 +908,7 @@ index f15df437c8..824c40de63 100644
  #if defined(MOZILLA_INTERNAL_API)
  // csi_platform.h deep in nrappkit defines LOG_INFO and LOG_WARNING
  #  ifdef LOG_INFO
-@@ -1582,11 +1586,20 @@ static nr_socket_vtbl nr_socket_local_vtbl = {2,
+@@ -1579,11 +1583,20 @@ static nr_socket_vtbl nr_socket_local_vtbl = {2,
                                                nr_socket_local_listen,
                                                nr_socket_local_accept};
  
@@ -929,7 +929,7 @@ index f15df437c8..824c40de63 100644
  
    if (IsForbiddenAddress(addr)) {
      ABORT(R_REJECTED);
-@@ -1596,25 +1609,51 @@ int NrSocketBase::CreateSocket(
+@@ -1593,19 +1606,45 @@ int NrSocketBase::CreateSocket(
      ABORT(R_REJECTED);
    }
  
@@ -937,11 +937,11 @@ index f15df437c8..824c40de63 100644
 -  if (XRE_IsParentProcess()) {
 -    // TODO: Make NrTcpSocket work on the parent process
 -    *sock = new NrSocket();
--  } else if (XRE_IsSocketProcess()) {
+-  } else {
 -    if (addr->protocol == IPPROTO_TCP) {
 -      *sock = new NrTcpSocket(config);
 -    } else {
--      *sock = new NrSocket();
+-      *sock = new NrUdpSocketIpc();
 +  // Camoufox: a UDP socket's port reaches the page in its ICE candidates. When
 +  // the identity's OS gives out ephemeral ports from another range than this
 +  // host does, pick one from the identity's range, at random as its kernel
@@ -952,11 +952,9 @@ index f15df437c8..824c40de63 100644
 +    if (ports == kHostEphemeralPorts) {
 +      ports.reset();
      }
--  } else {
--    if (addr->protocol == IPPROTO_TCP) {
--      *sock = new NrTcpSocket(config);
-+  }
-+
+   }
+ 
+-  r = (*sock)->create(addr);
 +  // A chosen port can be taken; the kernel would have tried another.
 +  for (int attempt = 0; attempt < (ports ? 64 : 1); ++attempt) {
 +    nr_transport_addr bindAddr;
@@ -973,23 +971,14 @@ index f15df437c8..824c40de63 100644
 +    if (XRE_IsParentProcess()) {
 +      // TODO: Make NrTcpSocket work on the parent process
 +      *sock = new NrSocket();
-+    } else if (XRE_IsSocketProcess()) {
-+      if (addr->protocol == IPPROTO_TCP) {
-+        *sock = new NrTcpSocket(config);
-+      } else {
-+        *sock = new NrSocket();
-+      }
-     } else {
--      *sock = new NrUdpSocketIpc();
++    } else {
 +      if (addr->protocol == IPPROTO_TCP) {
 +        *sock = new NrTcpSocket(config);
 +      } else {
 +        *sock = new NrUdpSocketIpc();
 +      }
-     }
--  }
- 
--  r = (*sock)->create(addr);
++    }
++
 +    r = (*sock)->create(ports ? &bindAddr : addr);
 +    if (!r) break;
 +  }

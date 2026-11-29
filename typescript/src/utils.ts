@@ -2322,7 +2322,12 @@ export async function launchOptions({
 	// impossible-geometry tells, unless the user is driving these themselves.
 	if (!userSetArch) utilsDeps.fixNavigatorArch(config, targetOs);
 	if (!userSetNavigator)
-		utilsDeps.fixHardwareConcurrency(config, Boolean(pin_cpu_cores));
+		utilsDeps.fixHardwareConcurrency(
+			config,
+			Boolean(pin_cpu_cores),
+			{},
+			targetOs,
+		);
 	if (!userSetScreenWindow) {
 		// Lift netbook-era geometry to something current hardware reports,
 		// before the display clamp below so a genuinely small real monitor still
@@ -2343,10 +2348,13 @@ export async function launchOptions({
 					Math.trunc(screenCons.maxHeight / fit)) as number,
 			);
 		}
-		utilsDeps.followBaselineProtection(config, targetOs);
-		utilsDeps.clampWindowDimensions(config);
-		utilsDeps.clampWindowPosition(config);
 	}
+
+	// Every launch, a caller's screen and window included: the config claims the
+	// avail rect the browser reports, and the window is fitted inside it.
+	utilsDeps.followBaselineProtection(config, targetOs);
+	utilsDeps.clampWindowDimensions(config);
+	if (!userSetScreenWindow) utilsDeps.clampWindowPosition(config);
 
 	// Deliberately NOT setting window.history.length: browser/settings/camoufox.cfg runs
 	// Firefox's stock max_entries, so the real value starts at 1 and grows with
@@ -2575,6 +2583,17 @@ export async function launchOptions({
 		requested = "en-US";
 	}
 	setInto(firefox_user_prefs, "intl.locale.requested", requested);
+
+	// Stock learns its home region from a network lookup this launch turns
+	// off, and writes it here. Without it the search service offers the
+	// region-less engine list and the DoH rollout never decides.
+	if (pyTruthy(config["locale:region"])) {
+		setInto(
+			firefox_user_prefs,
+			"browser.search.region",
+			config["locale:region"],
+		);
+	}
 
 	// Spoof the speech-synthesis voice list. This has to fail CLOSED: leaving
 	// `voices` unset exposes every native voice on the box (#731). Drawn after

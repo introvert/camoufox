@@ -420,6 +420,27 @@ describe("test_launch_environment: prefs", () => {
 		});
 	});
 
+	describe("search region follows the locale region", () => {
+		const PREF = "browser.search.region";
+		it("a locale with a region sets it", async () => {
+			expect((await prefsFor({ ...ua(LINUX_UA), locale: "de-DE" }))[PREF]).toBe(
+				"DE",
+			);
+		});
+		it("no region sets nothing", async () => {
+			const config = { "locale:language": "en" };
+			expect(PREF in (await prefsFor(ua(LINUX_UA, config)))).toBe(false);
+		});
+		it("the caller's pref wins", async () => {
+			const prefs = await prefsFor({
+				...ua(LINUX_UA),
+				locale: "de-DE",
+				firefox_user_prefs: { [PREF]: "AT" },
+			});
+			expect(prefs[PREF]).toBe("AT");
+		});
+	});
+
 	describe("prefs reach startup (CAMOU_PREFS_<n>)", () => {
 		it("passes the prefs as env", async () => {
 			const opts = await launch({
@@ -1340,6 +1361,37 @@ describe.skipIf(!MODEL.ok)(
 			expect(config["screen.width"]).toBe(Math.round(1760 * drawn));
 		});
 
+		it.each([
+			["windows", 48],
+			["macos", 76],
+			["linux", 0],
+		])("a caller-set screen claims the avail the browser reports (%s)", async (target, taskbar) => {
+			// Window placement is computed from the config's avail, so it must be
+			// baseline protection's rect, and a window that no longer fits is
+			// clamped like any other (test_launch_geometry.py).
+			const config = await launchConfig({
+				headless: true,
+				os: target,
+				config: {
+					"screen.width": 1920,
+					"screen.height": 1080,
+					"screen.availWidth": 1900,
+					"screen.availHeight": 1000,
+					"window.outerWidth": 1900,
+					"window.outerHeight": 1070,
+					"window.innerWidth": 1900,
+					"window.innerHeight": 1000,
+				},
+			});
+			expect(config["screen.availWidth"]).toBe(1920);
+			expect(config["screen.availHeight"]).toBe(1080 - taskbar);
+			expect(config["window.outerWidth"]).toBe(1900);
+			expect(config["window.outerHeight"]).toBe(Math.min(1070, 1080 - taskbar));
+			expect(config["window.innerHeight"]).toBeLessThanOrEqual(
+				config["window.outerHeight"],
+			);
+		});
+
 		it("a real display scale from fpgen stays unmapped", async () => {
 			withDisplay({ maxWidth: 1920, maxHeight: 1080 });
 			const config = await launchConfig({
@@ -1550,9 +1602,12 @@ describe.skipIf(!MODEL.ok)(
 			]);
 		});
 
-		it("a preset GPU is checked against the host core count (test_coherence.py)", async () => {
+		it("a preset GPU survives a host core count no Mac with it reports (test_coherence.py)", async () => {
 			// The launch replaces the preset's cores with the host's after the
-			// preset's GPU is read: the GPU has to fit the count that ships.
+			// preset's GPU is read. On a host whose count no Intel iGPU Mac
+			// reports, the count is the value that yields (16 is the most such a
+			// Mac claims), not the GPU -- the old order dropped the GPU and redrew
+			// it from the generic pool (daijro/camoufox#1090).
 			const base = fingerprints.loadPresets("152")?.presets.macos[0];
 			const preset = {
 				...base,
@@ -1570,14 +1625,19 @@ describe.skipIf(!MODEL.ok)(
 					unmaskedRenderer: "Intel(R) HD Graphics 400, or similar",
 				},
 			};
-			deps.fixHardwareConcurrency = (config, canPin) =>
-				fingerprints.fixHardwareConcurrency(config, canPin, { cpuCount: 20 });
+			deps.fixHardwareConcurrency = (config, canPin, _host, targetOs) =>
+				fingerprints.fixHardwareConcurrency(
+					config,
+					canPin,
+					{ cpuCount: 20 },
+					targetOs,
+				);
 			const config = await launchConfig({
 				os: "macos",
 				fingerprint_preset: preset,
 			});
-			expect(config["navigator.hardwareConcurrency"]).toBe(20);
-			expect(config["webGl:renderer"]).not.toContain("Intel");
+			expect(config["navigator.hardwareConcurrency"]).toBe(16);
+			expect(config["webGl:renderer"]).toBe(preset.webgl.unmaskedRenderer);
 		});
 
 		it("a preset GPU fpgen has never seen raises", async () => {
