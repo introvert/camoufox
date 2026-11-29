@@ -1,0 +1,85 @@
+# Releasing a browser build (introvert/camoufox)
+
+Every release follows these steps, in order, and nothing ships until the regression
+check in step 4 is clean. Agents read this through CLAUDE.md.
+
+## 1. Gather what goes in
+
+- Merge upstream (`git fetch upstream`, merge commit, never rebase). A squashed fork
+  commit hides upstream's shas, so check content, not ancestry: for each upstream commit
+  since the last merge, check that its files are on `main` (`git cat-file -e main:<path>`)
+  or that `git diff <c>^ <c> | git apply --check -R` passes.
+- Review the open upstream pull requests. Take a fix only after reading its diff, and
+  where it changes behaviour, after reproducing the bug on the previous release. If you
+  skip one, say why in the changelog's "Not taken from upstream" section.
+- Check for a newer Firefox: `curl -s https://product-details.mozilla.org/1.0/firefox_versions.json`
+  (`LATEST_FIREFOX_VERSION`). A new X.0 needs the Remote Settings version-filter check
+  (see CHANGELOG 161.0-beta.46).
+- Bump `release=` in `browser/upstream.sh`. It continues the fork's own sequence.
+
+## 2. Write the changelog entry first
+
+Add `## <version>-<release> (unreleased)` at the top of `CHANGELOG.md`:
+
+- **Fixed:** one bullet per user-visible fix. Say what was wrong, what is true now,
+  the PR or issue, and how it was verified (a repro on the previous release, a guard,
+  a unit test).
+- **Not taken from upstream:** each skipped upstream PR and why.
+- **Checked against <previous>:** filled in at step 4.
+
+A fix that cannot be stated in one bullet is not understood yet.
+
+## 3. Build: arm64 first
+
+Build all four targets locally in the build container (`multibuild.py`):
+`linux:arm64`, `linux:x86_64`, `macos:arm64`, `macos:x86_64`, with arm64 first. Only
+Linux x86_64 is tested here, and the release notes say so.
+
+## 4. Regression check against the previous release
+
+Run the full guard suite on the previous release and on the candidate, on the same
+host, one after the other, with no build loading the CPU. Keep the evidence:
+
+```bash
+# once per binary; <dir> is prev/ or new/
+xvfb-run -a python3 -m ci.run_patch_guards --group spoofing   --binary <bin> --evidence-dir <dir>
+xvfb-run -a python3 -m ci.run_patch_guards --group automation --binary <bin> --evidence-dir <dir>
+xvfb-run -a python3 -m ci.run_patch_guards --group parity     --binary <bin> --evidence-dir <dir>
+
+python3 -m ci.compare_guard_runs prev/ new/ --markdown
+```
+
+- Get the previous release from its GitHub release and extract it with `unzip`.
+  Python's `zipfile` drops file modes; without its exec bit, `gfxtest` fails WebGL with
+  "Exhausted GL driver options".
+- **Regressed** (passed on the previous release, fails on the candidate) blocks the
+  release. Rerun the guard on its own on both binaries
+  (`--only <guard name without .py>`, three times). If it still fails only on the
+  candidate, fix it. If it passes everywhere when run alone, waive it with the reason:
+  `--waive patches/<guard>.py="<reason>"`.
+- A **new guard** that fails blocks the release too.
+- **Fail on both** is the host or a known gap, not a regression. List it in the
+  changelog anyway.
+- Run the unit suites as well: `ci/tests`, Python (`python/tests`), TypeScript
+  (`pnpm test` with `CAMOUFOX_PYTHON` set) and Juggler (`node --test browser/tests/juggler/*.test.mjs`).
+  A test that passed on the previous release's commit and fails now is a regression.
+
+Paste the comparison into the changelog entry's "Checked against" section, with the
+pass counts per group.
+
+## 5. Merge and release
+
+- Open a PR with the changelog entry, merge it, and tag the merge
+  (`v<version>-<release>`).
+- Upload the four zips and `SHA256SUMS.txt`. Releases are pre-releases.
+- Replace "(unreleased)" with the date. The GitHub release body is the changelog
+  entry.
+- Verify the uploaded zip: download it, check `sha256sum -c`, and compare its
+  `camoufox-bin` and `omni.ja` with the tested build.
+
+## Host notes (EPYC 7452 build host)
+
+These fail here even when idle, on every version, and pass on CI:
+`getter-cost-parity` (idle cores at 1.5 GHz) and `driven-move-coalescing` (driver
+pacing). The comparison shows them as "fail on both". `main-world-eval-globals`
+occasionally fails in a full run and passes when run on its own.

@@ -51,6 +51,19 @@ python3 browser/scripts/patchstack.py regen browser/patches/<name>.patch  # rewr
 
 ## Releasing
 
+Every release follows `docs/RELEASING.md`. Two rules agents must not skip:
+
+- **Document what was fixed.** Each release gets a `CHANGELOG.md` entry, written
+  before the build: one bullet per fix saying what was wrong, what is true now and
+  how it was verified. Skipped upstream PRs are listed with the reason. The GitHub
+  release body is that entry.
+- **Prove nothing broke since the previous release.** Run the full guard suite on
+  the previous release and on the candidate, on the same idle host, then run
+  `python3 -m ci.compare_guard_runs prev/ new/`. A guard that passed before and
+  fails now blocks the release until it is fixed, or until reruns on its own show
+  it is the host's and it is waived with that reason. The result goes in the
+  changelog entry.
+
 Upstream's `release.yml` publishes the `camoufox` packages to PyPI and npm, so it
 only runs by hand here. Browser releases come from `build.yml`: pushing a tag
 drafts a release of linux and macos on x86_64 and arm64. The tag run first looks
