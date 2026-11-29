@@ -1150,6 +1150,122 @@ export function followBaselineProtection(
 	}
 }
 
+// The widest frame a desktop Firefox window draws beside its content area
+// (Windows 10/11: 8px a side), and the tallest toolbar strip above it with the
+// bookmarks toolbar shown (86 + 32, rounded up for a title bar).
+export const MAX_WINDOW_FRAME_WIDTH = 16;
+export const MAX_BROWSER_CHROME_HEIGHT = 130;
+export const WINDOW_SIZE_KEYS = [
+	"window.innerWidth",
+	"window.innerHeight",
+	"window.outerWidth",
+	"window.outerHeight",
+] as const;
+
+const isNumber = (v: unknown): v is number =>
+	typeof v === "number" && Number.isFinite(v);
+
+/**
+ * Keep the drawn window's chrome around the size the caller set. A caller
+ * that sets only window.innerWidth (or only outerWidth) gets the other from
+ * the drawn identity, whose window was drawn for another screen: an inner
+ * 1200 beside a drawn outer 3086 claimed 1886px of chrome, and
+ * clampWindowDimensions, which keeps that gap, shrank the caller's viewport
+ * to 34px. The drawn chrome, within what a Firefox window draws, is kept and
+ * the other side follows the caller's.
+ */
+export function fitWindowToCaller(
+	config: Config,
+	callerKeys: Iterable<string>,
+	drawn: Config,
+): void {
+	const caller = new Set(callerKeys);
+	// The content area is sized to the inner size and the page reads the real
+	// outer size, so a drawn gap no Firefox toolbar strip makes (a recorded
+	// session's docked sidebar or devtools) only squeezes the caller's viewport.
+	const bounds: Record<string, [number, number]> = {
+		Width: [0, MAX_WINDOW_FRAME_WIDTH],
+		Height: [BROWSER_CHROME_HEIGHT, MAX_BROWSER_CHROME_HEIGHT],
+	};
+	for (const axis of ["Width", "Height"]) {
+		const innerKey = `window.inner${axis}`;
+		const outerKey = `window.outer${axis}`;
+		if (caller.has(innerKey) === caller.has(outerKey)) continue;
+		// Only a drawn value is corrected; one the draw left out (fromFpgen gives
+		// no inner size) stays out, so the browser keeps sizing by the caller's side.
+		if (!((caller.has(innerKey) ? outerKey : innerKey) in config)) continue;
+		const [low, high] = bounds[axis];
+		const drawnInner = drawn[innerKey];
+		const drawnOuter = drawn[outerKey];
+		const chrome =
+			isNumber(drawnInner) && isNumber(drawnOuter)
+				? Math.min(
+						Math.max(Math.trunc(drawnOuter) - Math.trunc(drawnInner), low),
+						high,
+					)
+				: low; // Only one side drawn: the least chrome a window has.
+		if (caller.has(innerKey) && isNumber(config[innerKey])) {
+			config[outerKey] = Math.trunc(config[innerKey]) + chrome;
+		} else if (caller.has(outerKey) && isNumber(config[outerKey])) {
+			config[innerKey] = Math.max(1, Math.trunc(config[outerKey]) - chrome);
+		}
+	}
+}
+
+/** An fpgen fingerprint's window size as config keys. fromFpgen leaves the
+ * inner size out (the browser reports its real one), but the chrome around it
+ * is part of the drawn window. */
+export function drawnWindowSize(fingerprint: any): Config {
+	const window =
+		(fingerprint && typeof fingerprint === "object" && fingerprint.window) ||
+		{};
+	const out: Config = {};
+	for (const k of ["innerWidth", "innerHeight", "outerWidth", "outerHeight"]) {
+		if (k in window) out[`window.${k}`] = window[k];
+	}
+	return out;
+}
+
+/**
+ * The screen bound with room for the window the caller set. A drawn screen
+ * smaller than that window (1280x720 beside an outerHeight of 800) made
+ * clampWindowDimensions shrink the caller's window to it. A caller who set
+ * the screen too keeps it; a real display smaller than the window still
+ * bounds it (its max wins).
+ */
+export function screenForCallerWindow(
+	config: Config,
+	bound: Screen | null,
+): Screen | null {
+	if (Object.keys(config).some((k) => k.startsWith("screen."))) return bound;
+	const size = (key: string): number =>
+		isNumber(config[key]) ? Math.trunc(config[key]) : 0;
+	const needW = Math.max(size("window.outerWidth"), size("window.innerWidth"));
+	let needH = Math.max(
+		size("window.outerHeight"),
+		size("window.innerHeight")
+			? size("window.innerHeight") + BROWSER_CHROME_HEIGHT
+			: 0,
+	);
+	if (needH) needH += Math.max(...Object.values(BASELINE_TASKBAR_HEIGHT));
+	if (!(needW || needH)) return bound;
+	const b = bound ?? new Screen();
+	const floor = (
+		want: number,
+		current: number | null,
+		cap: number | null,
+	): number | null => {
+		if (!want || (cap != null && want > cap)) return current;
+		return Math.max(want, current ?? 0);
+	};
+	return new Screen({
+		minWidth: floor(needW, b.minWidth, b.maxWidth),
+		maxWidth: b.maxWidth,
+		minHeight: floor(needH, b.minHeight, b.maxHeight),
+		maxHeight: b.maxHeight,
+	});
+}
+
 /** Enforce inner <= outer <= avail <= screen on both axes. */
 export function clampWindowDimensions(config: Config): void {
 	for (const axis of ["Width", "Height"]) {
@@ -2288,7 +2404,10 @@ export function drawContextIdentity(
 		}
 	}
 	checkOverrideTypes(config, ov);
+	const drawnWindow: Config = {};
+	for (const k of WINDOW_SIZE_KEYS) drawnWindow[k] = config[k];
 	Object.assign(config, ov);
+	fitWindowToCaller(config, Object.keys(ov), drawnWindow);
 	const ratio = config["window.devicePixelRatio"];
 	if (
 		device_pixel_ratio &&

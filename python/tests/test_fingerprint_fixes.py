@@ -13,9 +13,13 @@ from camoufox.fingerprints import (
     clamp_screen_to_display,
     clamp_window_dimensions,
     clamp_window_position,
+    drawn_window_size,
+    fit_window_to_caller,
     fix_navigator_arch,
     follow_baseline_protection,
+    screen_for_caller_window,
     set_media_devices_defaults,
+    Screen,
 )
 
 
@@ -176,6 +180,87 @@ class TestClampScreenToDisplay:
         assert c["window.outerHeight"] <= c["screen.availHeight"] <= c["screen.height"] == 768
         assert c["window.innerWidth"] <= c["window.outerWidth"]
         assert c["window.innerHeight"] <= c["window.outerHeight"]
+
+
+class TestFitWindowToCaller:
+    """A caller's inner size beside a window drawn for another screen."""
+
+    def test_caller_inner_keeps_drawn_chrome(self):
+        c = {"window.innerWidth": 1200, "window.innerHeight": 700,
+             "window.outerWidth": 1262, "window.outerHeight": 1384}
+        drawn = {"window.innerWidth": 1246, "window.innerHeight": 1283,
+                 "window.outerWidth": 1262, "window.outerHeight": 1384}
+        fit_window_to_caller(c, {"window.innerWidth", "window.innerHeight"}, drawn)
+        assert (c["window.outerWidth"], c["window.outerHeight"]) == (1216, 801)
+        assert (c["window.innerWidth"], c["window.innerHeight"]) == (1200, 700)
+
+    def test_implausible_drawn_chrome_is_bounded(self):
+        # A docked sidebar's 1886px or a 709px gap is no Firefox toolbar strip.
+        c = {"screen.width": 1920, "screen.height": 1080, "screen.availWidth": 1920,
+             "screen.availHeight": 1032, "window.innerWidth": 1200, "window.innerHeight": 700,
+             "window.outerWidth": 3086, "window.outerHeight": 1694}
+        drawn = {"window.innerWidth": 1200, "window.innerHeight": 985,
+                 "window.outerWidth": 3086, "window.outerHeight": 1694}
+        fit_window_to_caller(c, {"window.innerWidth", "window.innerHeight"}, drawn)
+        clamp_window_dimensions(c)
+        assert (c["window.innerWidth"], c["window.innerHeight"]) == (1200, 700)
+        assert (c["window.outerWidth"], c["window.outerHeight"]) == (1216, 830)
+
+    def test_too_little_drawn_chrome_is_raised(self):
+        c = {"window.innerHeight": 700, "window.outerHeight": 760}
+        fit_window_to_caller(c, {"window.innerHeight"},
+                             {"window.innerHeight": 740, "window.outerHeight": 760})
+        assert c["window.outerHeight"] == 786
+
+    def test_caller_outer_without_drawn_inner_adds_none(self):
+        # from_fpgen gives no inner size: the browser keeps sizing by the outer.
+        c = {"window.outerWidth": 1200, "window.outerHeight": 800}
+        fit_window_to_caller(c, {"window.outerWidth", "window.outerHeight"},
+                             {"window.outerWidth": 1500, "window.outerHeight": 900})
+        assert "window.innerWidth" not in c and "window.innerHeight" not in c
+
+    def test_caller_outer_moves_drawn_inner(self):
+        c = {"window.outerWidth": 1200, "window.innerWidth": 1500}
+        fit_window_to_caller(c, {"window.outerWidth"},
+                             {"window.outerWidth": 1516, "window.innerWidth": 1500})
+        assert c["window.innerWidth"] == 1184
+
+    def test_both_or_neither_set_is_untouched(self):
+        c = {"window.innerWidth": 1200, "window.outerWidth": 3000}
+        fit_window_to_caller(c, {"window.innerWidth", "window.outerWidth"},
+                             {"window.innerWidth": 10, "window.outerWidth": 20})
+        assert c == {"window.innerWidth": 1200, "window.outerWidth": 3000}
+        fit_window_to_caller(c, set(), {"window.innerWidth": 10, "window.outerWidth": 20})
+        assert c == {"window.innerWidth": 1200, "window.outerWidth": 3000}
+
+    def test_drawn_window_size_reads_the_fpgen_window(self):
+        fp = {"window": {"innerWidth": 1246, "outerWidth": 1262, "screenX": 3}}
+        assert drawn_window_size(fp) == {"window.innerWidth": 1246, "window.outerWidth": 1262}
+        assert drawn_window_size(None) == {}
+
+
+class TestScreenForCallerWindow:
+    def test_drawn_screen_holds_the_callers_window(self):
+        bound = screen_for_caller_window({"window.outerWidth": 1200, "window.outerHeight": 800}, None)
+        assert bound.min_width == 1200
+        assert bound.min_height >= 800 + 40
+
+    def test_inner_size_adds_the_toolbars(self):
+        bound = screen_for_caller_window({"window.innerHeight": 700}, None)
+        assert bound.min_height >= 700 + 86
+
+    def test_callers_screen_is_left_alone(self):
+        bound = Screen(max_width=1400)
+        assert screen_for_caller_window({"screen.width": 1920, "window.outerWidth": 1200}, bound) is bound
+
+    def test_real_display_still_wins(self):
+        bound = screen_for_caller_window({"window.outerWidth": 2000, "window.outerHeight": 800},
+                                         Screen(max_width=1400, max_height=900))
+        assert bound.max_width == 1400 and bound.min_width is None
+        assert bound.max_height == 900 and bound.min_height and bound.min_height <= 900
+
+    def test_no_window_keys_keeps_the_bound(self):
+        assert screen_for_caller_window({}, None) is None
 
 
 class TestClampWindowPosition:

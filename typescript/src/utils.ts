@@ -31,8 +31,10 @@ import {
 	clampWindowPosition,
 	type DrawContextIdentityOptions,
 	drawContextIdentity,
+	drawnWindowSize,
 	drawVoiceConfig,
 	dropAudioSeed,
+	fitWindowToCaller,
 	fixHardwareConcurrency,
 	fixNavigatorArch,
 	followBaselineProtection,
@@ -50,6 +52,7 @@ import {
 	POOL_KEYS,
 	raiseScreenToModernFloor,
 	Screen,
+	screenForCallerWindow,
 	setAppVersion,
 	setCpuDefault,
 	setMediaDevicesDefaults,
@@ -2219,10 +2222,13 @@ export async function launchOptions({
 			? fingerprint_preset
 			: await utilsDeps.getRandomPreset(targetOsOption, ffVersionStr);
 		if (pyTruthy(preset)) {
-			mergeInto(
-				config,
-				await utilsDeps.fromPreset(preset as any, ffVersionStr, salt),
+			const drawn = await utilsDeps.fromPreset(
+				preset as any,
+				ffVersionStr,
+				salt,
 			);
+			mergeInto(config, drawn);
+			fitWindowToCaller(config, callerKeys, drawn);
 			usedPreset = true;
 		}
 	}
@@ -2239,7 +2245,7 @@ export async function launchOptions({
 	if (!usedPreset && fingerprint == null) {
 		// Default: synthetic generation via fpgen (infinite unique fingerprints)
 		fingerprint = await utilsDeps.generateFingerprint({
-			screen: screenCons ?? undefined,
+			screen: screenForCallerWindow(config, screenCons) ?? undefined,
 			window,
 			os: targetOsOption,
 		});
@@ -2247,7 +2253,12 @@ export async function launchOptions({
 
 	if (!usedPreset && fingerprint != null) {
 		// Inject the generated fingerprint into the config
-		mergeInto(config, utilsDeps.fromFpgen(fingerprint, ffVersionStr));
+		const drawn = utilsDeps.fromFpgen(fingerprint, ffVersionStr);
+		mergeInto(config, drawn);
+		fitWindowToCaller(config, callerKeys, {
+			...drawn,
+			...drawnWindowSize(fingerprint),
+		});
 	}
 
 	// The drawn appVersion came from the drawn user agent, whose OS version need
@@ -2354,7 +2365,15 @@ export async function launchOptions({
 	// avail rect the browser reports, and the window is fitted inside it.
 	utilsDeps.followBaselineProtection(config, targetOs);
 	utilsDeps.clampWindowDimensions(config);
-	if (!userSetScreenWindow) utilsDeps.clampWindowPosition(config);
+	// A drawn position belongs to the drawn screen, so it is fitted to the
+	// caller's screen too (a screenX of 1912 put a 1216px window off a 1920px
+	// screen); a position the caller set stays theirs.
+	const callerPosition: Record<string, any> = {};
+	for (const k of ["window.screenX", "window.screenY"]) {
+		if (callerKeys.has(k)) callerPosition[k] = config[k];
+	}
+	utilsDeps.clampWindowPosition(config);
+	Object.assign(config, callerPosition);
 
 	// Deliberately NOT setting window.history.length: browser/settings/camoufox.cfg runs
 	// Firefox's stock max_entries, so the real value starts at 1 and grows with
