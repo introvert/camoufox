@@ -24,7 +24,7 @@ from .exceptions import (
     NonFirefoxFingerprint,
     UnknownIPLocation,
 )
-from .fingerprints import Screen, draw_context_identity, platform_to_os, _set_app_version, apply_mobile_mode, gpu_screen_is_plausible, is_software_renderer, from_fpgen, from_preset, generate_fingerprint, get_random_preset, _generate_random_font_subset, fix_navigator_arch, fix_hardware_concurrency, identity_salt, drop_audio_seed, identity_seed, voice_pool, follow_baseline_protection, clamp_screen_to_display, clamp_window_dimensions, clamp_window_position, raise_screen_to_modern_floor, set_media_devices_defaults, WINDOWS_11_MARKER_FONTS, OS_KEYS, OS_NAMES, POOL_KEYS, android_fonts, android_gpu, android_gpus, draw_voice_config, set_cpu_default
+from .fingerprints import Screen, draw_context_identity, platform_to_os, _set_app_version, apply_mobile_mode, gpu_screen_is_plausible, is_software_renderer, from_fpgen, from_preset, generate_fingerprint, get_random_preset, _generate_random_font_subset, fix_navigator_arch, fix_hardware_concurrency, identity_salt, drop_audio_seed, identity_seed, voice_pool, follow_baseline_protection, clamp_screen_to_display, clamp_window_dimensions, clamp_window_position, fit_window_to_caller, drawn_window_size, screen_for_caller_window, raise_screen_to_modern_floor, set_media_devices_defaults, WINDOWS_11_MARKER_FONTS, OS_KEYS, OS_NAMES, POOL_KEYS, android_fonts, android_gpu, android_gpus, draw_voice_config, set_cpu_default
 from . import coherence
 from .coherence import is_mobile_config, is_mobile_user_agent
 from .geolocation import geoip_allowed, get_geolocation
@@ -1664,7 +1664,9 @@ def launch_options(
         else:
             preset = get_random_preset(os=os, ff_version=ff_version_str)
         if preset:
-            merge_into(config, from_preset(preset, ff_version_str, salt=_identity_salt))
+            _drawn = from_preset(preset, ff_version_str, salt=_identity_salt)
+            merge_into(config, _drawn)
+            fit_window_to_caller(config, _caller_keys, _drawn)
             _used_preset = True
 
     # Bound the geometry to the real display. The generator drops the bound when
@@ -1677,17 +1679,16 @@ def launch_options(
     if not _used_preset and fingerprint is None:
         # Default: synthetic generation via fpgen (infinite unique fingerprints)
         fingerprint = generate_fingerprint(
-            screen=screen_cons,
+            screen=screen_for_caller_window(config, screen_cons),
             window=window,
             os=os,
         )
 
     if not _used_preset and fingerprint is not None:
         # Inject the generated fingerprint into the config
-        merge_into(
-            config,
-            from_fpgen(fingerprint, ff_version_str),
-        )
+        _drawn = from_fpgen(fingerprint, ff_version_str)
+        merge_into(config, _drawn)
+        fit_window_to_caller(config, _caller_keys, {**_drawn, **drawn_window_size(fingerprint)})
 
     # The drawn appVersion came from the drawn user agent, whose OS version need
     # not be the caller's ("Android 14" beside "Android 16"). Firefox derives it
@@ -1767,8 +1768,12 @@ def launch_options(
     # avail rect the browser reports, and the window is fitted inside it.
     follow_baseline_protection(config, target_os)
     clamp_window_dimensions(config)
-    if not _user_set_screen_window:
-        clamp_window_position(config)
+    # A drawn position belongs to the drawn screen, so it is fitted to the
+    # caller's screen too (a screenX of 1912 put a 1216px window off a 1920px
+    # screen); a position the caller set stays theirs.
+    _caller_position = {k: config[k] for k in ('window.screenX', 'window.screenY') if k in _caller_keys}
+    clamp_window_position(config)
+    config.update(_caller_position)
 
     # Deliberately NOT setting window.history.length. It used to be pinned to a
     # random 1-5 because browser.sessionhistory.max_entries=0 left the real

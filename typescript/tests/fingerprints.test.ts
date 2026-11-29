@@ -21,7 +21,9 @@ import {
 	clampWindowDimensions,
 	clampWindowPosition,
 	drawMediaDevices,
+	drawnWindowSize,
 	drawVoiceConfig,
+	fitWindowToCaller,
 	fixHardwareConcurrency,
 	fixNavigatorArch,
 	followBaselineProtection,
@@ -38,6 +40,7 @@ import {
 	PLAUSIBLE_CORE_COUNTS,
 	type Preset,
 	Screen,
+	screenForCallerWindow,
 	setMediaDevicesDefaults,
 	speechdVoices,
 	versionlessUa,
@@ -214,6 +217,133 @@ describe("clampScreenToDisplay", () => {
 		expect(c["window.innerHeight"]).toBeLessThanOrEqual(
 			c["window.outerHeight"],
 		);
+	});
+});
+
+describe("fitWindowToCaller", () => {
+	const inner = new Set(["window.innerWidth", "window.innerHeight"]);
+	it("keeps the drawn chrome around the caller's inner size", () => {
+		const c: Record<string, number> = {
+			"window.innerWidth": 1200,
+			"window.innerHeight": 700,
+			"window.outerWidth": 1262,
+			"window.outerHeight": 1384,
+		};
+		fitWindowToCaller(c, inner, {
+			"window.innerWidth": 1246,
+			"window.innerHeight": 1283,
+			"window.outerWidth": 1262,
+			"window.outerHeight": 1384,
+		});
+		expect([c["window.outerWidth"], c["window.outerHeight"]]).toEqual([
+			1216, 801,
+		]);
+	});
+	it("bounds chrome no Firefox window draws", () => {
+		const c: Record<string, number> = {
+			"screen.width": 1920,
+			"screen.height": 1080,
+			"screen.availWidth": 1920,
+			"screen.availHeight": 1032,
+			"window.innerWidth": 1200,
+			"window.innerHeight": 700,
+			"window.outerWidth": 3086,
+			"window.outerHeight": 1694,
+		};
+		fitWindowToCaller(c, inner, {
+			"window.innerWidth": 1200,
+			"window.innerHeight": 985,
+			"window.outerWidth": 3086,
+			"window.outerHeight": 1694,
+		});
+		clampWindowDimensions(c);
+		expect([c["window.innerWidth"], c["window.innerHeight"]]).toEqual([
+			1200, 700,
+		]);
+		expect([c["window.outerWidth"], c["window.outerHeight"]]).toEqual([
+			1216, 830,
+		]);
+		const short: Record<string, number> = {
+			"window.innerHeight": 700,
+			"window.outerHeight": 760,
+		};
+		fitWindowToCaller(short, ["window.innerHeight"], {
+			"window.innerHeight": 740,
+			"window.outerHeight": 760,
+		});
+		expect(short["window.outerHeight"]).toBe(BROWSER_CHROME_HEIGHT + 700);
+	});
+	it("adds no inner size the draw left out, and moves one it drew", () => {
+		const c: Record<string, number> = {
+			"window.outerWidth": 1200,
+			"window.outerHeight": 800,
+		};
+		fitWindowToCaller(c, ["window.outerWidth", "window.outerHeight"], {
+			"window.outerWidth": 1500,
+			"window.outerHeight": 900,
+		});
+		expect("window.innerWidth" in c || "window.innerHeight" in c).toBe(false);
+		const drawn: Record<string, number> = {
+			"window.outerWidth": 1200,
+			"window.innerWidth": 1500,
+		};
+		fitWindowToCaller(drawn, ["window.outerWidth"], {
+			"window.outerWidth": 1516,
+			"window.innerWidth": 1500,
+		});
+		expect(drawn["window.innerWidth"]).toBe(1184);
+	});
+	it("leaves a window the caller set on both sides, or neither", () => {
+		const c: Record<string, number> = {
+			"window.innerWidth": 1200,
+			"window.outerWidth": 3000,
+		};
+		const drawn = { "window.innerWidth": 10, "window.outerWidth": 20 };
+		fitWindowToCaller(c, ["window.innerWidth", "window.outerWidth"], drawn);
+		fitWindowToCaller(c, [], drawn);
+		expect(c).toEqual({ "window.innerWidth": 1200, "window.outerWidth": 3000 });
+	});
+	it("reads the drawn window from an fpgen fingerprint", () => {
+		expect(
+			drawnWindowSize({
+				window: { innerWidth: 1246, outerWidth: 1262, screenX: 3 },
+			}),
+		).toEqual({ "window.innerWidth": 1246, "window.outerWidth": 1262 });
+		expect(drawnWindowSize(null)).toEqual({});
+	});
+});
+
+describe("screenForCallerWindow", () => {
+	it("draws a screen that holds the caller's window", () => {
+		const b = screenForCallerWindow(
+			{ "window.outerWidth": 1200, "window.outerHeight": 800 },
+			null,
+		) as Screen;
+		expect(b.minWidth).toBe(1200);
+		expect(b.minHeight as number).toBeGreaterThanOrEqual(840);
+		const fromInner = screenForCallerWindow(
+			{ "window.innerHeight": 700 },
+			null,
+		) as Screen;
+		expect(fromInner.minHeight as number).toBeGreaterThanOrEqual(
+			700 + BROWSER_CHROME_HEIGHT,
+		);
+	});
+	it("keeps the caller's screen and the real display's bound", () => {
+		const bound = new Screen({ maxWidth: 1400 });
+		expect(
+			screenForCallerWindow(
+				{ "screen.width": 1920, "window.outerWidth": 1200 },
+				bound,
+			),
+		).toBe(bound);
+		const b = screenForCallerWindow(
+			{ "window.outerWidth": 2000, "window.outerHeight": 800 },
+			new Screen({ maxWidth: 1400, maxHeight: 900 }),
+		) as Screen;
+		expect([b.maxWidth, b.minWidth]).toEqual([1400, null]);
+		expect(b.maxHeight).toBe(900);
+		expect(screenForCallerWindow({}, null)).toBeNull();
 	});
 });
 

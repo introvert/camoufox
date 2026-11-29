@@ -1019,6 +1019,92 @@ def follow_baseline_protection(config: Dict[str, Any], target_os: str) -> None:
         config['navigator.maxTouchPoints'] = BASELINE_MULTI_TOUCH_POINTS
 
 
+# The widest frame a desktop Firefox window draws beside its content area
+# (Windows 10/11: 8px a side), and the tallest toolbar strip above it with the
+# bookmarks toolbar shown (86 + 32, rounded up for a title bar).
+MAX_WINDOW_FRAME_WIDTH = 16
+MAX_BROWSER_CHROME_HEIGHT = 130
+WINDOW_SIZE_KEYS = ('window.innerWidth', 'window.innerHeight', 'window.outerWidth', 'window.outerHeight')
+
+
+def fit_window_to_caller(config: Dict[str, Any], caller_keys: Iterable[str],
+                         drawn: Dict[str, Any]) -> None:
+    """Keep the drawn window's chrome around the size the caller set.
+
+    A caller that sets only window.innerWidth (or only outerWidth) gets the
+    other from the drawn identity, whose window was drawn for another screen:
+    an inner 1200 beside a drawn outer 3086 claimed 1886px of chrome, and
+    clamp_window_dimensions, which keeps that gap, shrank the caller's viewport
+    to 34px. The drawn window's chrome (outer - inner), within what a Firefox
+    window draws, is kept and the other side follows the caller's.
+    """
+    caller = set(caller_keys)
+    # The window this binary draws: the content area is sized to the inner
+    # size and the page reads the real outer size, so a drawn gap no Firefox
+    # toolbar strip makes (a recorded session's docked sidebar or devtools,
+    # 736px wide) cannot be reproduced and only squeezes the caller's viewport.
+    bounds = {'Width': (0, MAX_WINDOW_FRAME_WIDTH),
+              'Height': (BROWSER_CHROME_HEIGHT, MAX_BROWSER_CHROME_HEIGHT)}
+    for axis in ('Width', 'Height'):
+        inner_key, outer_key = f'window.inner{axis}', f'window.outer{axis}'
+        if (inner_key in caller) == (outer_key in caller):
+            continue
+        # Only a drawn value is corrected; one the draw left out (from_fpgen
+        # gives no inner size) stays out, so the browser keeps sizing by the
+        # side the caller set.
+        if (outer_key if inner_key in caller else inner_key) not in config:
+            continue
+        drawn_inner, drawn_outer = drawn.get(inner_key), drawn.get(outer_key)
+        low, high = bounds[axis]
+        if isinstance(drawn_inner, (int, float)) and isinstance(drawn_outer, (int, float)):
+            chrome = min(max(int(drawn_outer) - int(drawn_inner), low), high)
+        else:
+            # Only one side drawn: the least chrome a window has.
+            chrome = low
+        if inner_key in caller and isinstance(config.get(inner_key), (int, float)):
+            config[outer_key] = int(config[inner_key]) + chrome
+        elif outer_key in caller and isinstance(config.get(outer_key), (int, float)):
+            config[inner_key] = max(1, int(config[outer_key]) - chrome)
+
+
+def screen_for_caller_window(config: Dict[str, Any], bound: Optional[Screen]) -> Optional[Screen]:
+    """The screen bound with room for the window the caller set.
+
+    A drawn screen smaller than that window (1280x720 beside an outerHeight
+    of 800) made clamp_window_dimensions shrink the caller's window to the
+    drawn screen. A caller who set the screen too keeps it; a real display
+    smaller than the window still bounds it (its max wins).
+    """
+    if any(k.startswith('screen.') for k in config):
+        return bound
+    def size(key: str) -> int:
+        value = config.get(key)
+        return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
+    need_w = max(size('window.outerWidth'), size('window.innerWidth'))
+    need_h = max(size('window.outerHeight'), size('window.innerHeight') + BROWSER_CHROME_HEIGHT
+                 if size('window.innerHeight') else 0)
+    if need_h:
+        need_h += max(BASELINE_TASKBAR_HEIGHT.values())
+    if not (need_w or need_h):
+        return bound
+    bound = bound or Screen()
+    def floor(want: int, current: Optional[int], cap: Optional[int]) -> Optional[int]:
+        if not want or (cap is not None and want > cap):
+            return current
+        return max(want, current or 0)
+    return Screen(min_width=floor(need_w, bound.min_width, bound.max_width), max_width=bound.max_width,
+                  min_height=floor(need_h, bound.min_height, bound.max_height), max_height=bound.max_height)
+
+
+def drawn_window_size(fingerprint: Any) -> Dict[str, Any]:
+    """An fpgen fingerprint's window size as config keys. from_fpgen leaves
+    the inner size out (the browser reports its real one), but the chrome
+    around it is part of the drawn window."""
+    window = (fingerprint.get('window') if isinstance(fingerprint, dict) else None) or {}
+    return {f'window.{k}': window[k] for k in ('innerWidth', 'innerHeight', 'outerWidth', 'outerHeight')
+            if k in window}
+
+
 def clamp_window_dimensions(config: Dict[str, Any]) -> None:
     """Enforce inner <= outer <= avail <= screen on BOTH axes.
 
@@ -1954,7 +2040,9 @@ def draw_context_identity(
             if key in geolocation:
                 config[f'geolocation:{key}'] = geolocation[key]
     _check_override_types(config, overrides)
+    drawn_window = {k: config.get(k) for k in WINDOW_SIZE_KEYS}
     config.update(overrides)
+    fit_window_to_caller(config, overrides, drawn_window)
     ratio = config.get('window.devicePixelRatio')
     if device_pixel_ratio and is_mobile_config(config) and ratio is not None and ratio != device_pixel_ratio:
         raise ValueError(
