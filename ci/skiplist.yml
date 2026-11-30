@@ -271,43 +271,12 @@ skip:
 
   # --- scrollbars in an emulated viewport --------------------------------------
   #
-  # Upstream's headless Firefox hides content scrollbars with an agent style
-  # sheet, which a page can read back, so Camoufox leaves them to the platform
-  # look-and-feel (browser/additions/juggler/components/Juggler.js). These
-  # tests were still passing only because Juggler put every viewport context
-  # into Responsive Design Mode, whose overlay scrollbars take no width. It no
-  # longer does unless isMobile is set, as in Playwright's own Juggler since
-  # microsoft/playwright#41859 (browser/additions/juggler/TargetRegistry.js,
-  # guard browser/tests/playwright/patches/viewport-no-rdm.py). The suite
-  # launches the bare binary headless on Linux, which draws classic 12 px
-  # scrollbars, so a 500 px wide grid.html page lays out 488 px of content, as
-  # stock Firefox does. The bare binary claims no OS, so the host's theme
-  # draws them; through the launcher a Windows identity on this host gets
-  # Windows' 17 px instead (viewport-no-rdm.py checks both).
-
-  - test: tests/async/test_element_handle.py::test_bounding_box
-    reason: >-
-      grid.html in a 500x500 viewport: beside a 12 px classic scrollbar nine
-      50 px boxes fit per row, not ten, so box 13 is at x=150 rather than the
-      x=100 upstream measures with no scrollbar width.
-
-  - test: tests/sync/test_element_handle.py::test_bounding_box
-    reason: >-
-      The sync twin of tests/async/test_element_handle.py::test_bounding_box:
-      box 13 is at x=150 beside a classic scrollbar, not 100.
-
-  - test: tests/async/test_locators.py::test_locators_should_return_bounding_box
-    reason: >-
-      The same grid.html measurement through a locator: x=150 beside a 12 px
-      classic scrollbar, not the 100 upstream measures with none.
-
-  - test: tests/sync/test_locators.py::test_locators_should_return_bounding_box
-    reason: >-
-      The sync twin of the locator bounding-box test: x=150 beside a classic
-      scrollbar, not 100.
-
-  - test: tests/async/test_screenshot.py::test_should_screenshot_with_mask
-    reason: >-
-      Compares a 500x500 grid.html screenshot with a golden image that has no
-      scrollbar. Here the page draws the classic scrollbar stock Firefox draws,
-      and that strip differs (5339 pixels).
+  # Five grid.html tests (test_bounding_box and the locator twin, async and
+  # sync, and test_should_screenshot_with_mask) were listed here while headless
+  # Linux drew classic 12 px scrollbars. Firefox 161 removed
+  # widget/headless/HeadlessLookAndFeelGTK.cpp, which forced
+  # UseOverlayScrollbars to 0; headless now takes GTK's look-and-feel, whose
+  # overlay scrollbars take no width, as stock Firefox 161 does. The tests pass
+  # and their entries are gone. viewport-no-rdm.py still pins classic
+  # scrollbars and checks a viewport context draws what a launch-level page
+  # draws.
