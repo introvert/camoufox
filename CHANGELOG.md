@@ -28,8 +28,27 @@ Firefox 161.0, upstream daijro/camoufox through `41ca0e4`.
 - daijro/camoufox#1146 is a draft. daijro/camoufox#1117 edits workflow files, which this
   fork cannot push yet.
 
+### Skiplist
+- Five upstream Playwright tests on `grid.html` (`test_bounding_box` and its locator twin,
+  async and sync, and `test_should_screenshot_with_mask`) pass again and leave
+  `ci/skiplist.yml`. Firefox 161 removed `HeadlessLookAndFeelGTK.cpp`, which forced classic
+  scrollbars in headless mode. Headless Linux now draws GTK's overlay scrollbars, as stock
+  Firefox 161 does. Measured on the bare binary: 0 px gutter on beta.46 and beta.47 alike,
+  so this came with Firefox 161 and is not a change in beta.47.
+
 ### Checked against beta.46
-_Pending: filled in from `ci.compare_guard_runs` before release._
+Full guard suite on beta.46 and beta.47, one after the other on the idle build host
+(2026-11-30), Linux x86_64. `ci.compare_guard_runs`: **no guard changed outcome**.
+
+| group | beta.46 | beta.47 |
+|---|---|---|
+| spoofing | 43/43 | 43/43 |
+| automation | 30/30 | 30/30 |
+| stock parity | 46/46 | 46/46 |
+
+Unit tests: `ci/tests` 345 passed. On CI (PR #41), Python, TypeScript, TypeScript (browser),
+the three guard groups and the packaged install passed. ARM64 and macOS builds are not tested
+here.
 
 ## 161.0-beta.46 (2026-11-29)
 
