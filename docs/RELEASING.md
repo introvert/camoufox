@@ -79,7 +79,10 @@ pass counts per group.
 
 ## Host notes (EPYC 7452 build host)
 
-These fail here even when idle, on every version, and pass on CI:
 `getter-cost-parity` (idle cores at 1.5 GHz) and `driven-move-coalescing` (driver
-pacing). The comparison shows them as "fail on both". `main-world-eval-globals`
-occasionally fails in a full run and passes when run on its own.
+pacing) are timing guards. They fail here whenever a build or another test loads the
+CPU, and sometimes even when idle; they pass on CI. On the idle host for beta.47 both
+passed on both releases (119/119). When one fails on both binaries, the comparison
+shows "fail on both", which is the host, not a regression; rerun it alone before
+listing it. `main-world-eval-globals` occasionally fails in a full run and passes
+when run on its own.
