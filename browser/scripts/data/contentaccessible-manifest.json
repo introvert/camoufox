@@ -1,5 +1,5 @@
 {
- "firefox_version": "161.0",
+ "firefox_version": "161.0.1",
  "packages": {
   "browser/omni.ja|content|activity-stream": {
    "files": {
@@ -308,8 +308,8 @@
     "chrome/browser/content/browser/aiwindow/components/aitab-text-block.mjs": "9a48e6618abd1f47a3dcb2f617d323b539aff5d0672ad691b3abc22b7f967abd",
     "chrome/browser/content/browser/aiwindow/components/aitab-timeline.css": "cb3991c81364dd25944d3432726b282ff33d9cb30fcafcab089e61c3ddfb1c39",
     "chrome/browser/content/browser/aiwindow/components/aitab-timeline.mjs": "feba72c77bce46a0bf3d98bd471e157c8366a51971e92baf6706aac8bdc0983c",
-    "chrome/browser/content/browser/aiwindow/components/aitab-tool-ui.css": "276b73b559cb99ddb54f09f729bc8f475ddc8de76ce5f9c044337feef6de9fdd",
-    "chrome/browser/content/browser/aiwindow/components/aitab-tool-ui.mjs": "d170921b3aa26259e608cb81be3e18a7daf942a2a05d7389e268caacbcbdb291",
+    "chrome/browser/content/browser/aiwindow/components/aitab-tool-ui.css": "5031b6066cdd370a32a4f9a57bbe249ab38f99b910ca5b1f7201b164d5752e77",
+    "chrome/browser/content/browser/aiwindow/components/aitab-tool-ui.mjs": "4cfcc83acfa7250258df1042fa4f4cf4406b2c63cd59644fa0c65509c3bf6dd1",
     "chrome/browser/content/browser/aiwindow/components/applied-memories-button.css": "06f654bab7159218f767ae414277bf15ef3508c29156eec83502eca63e53800c",
     "chrome/browser/content/browser/aiwindow/components/applied-memories-button.mjs": "8d20b5bebbff17b383f7ac51e6f076cf13c9ada4763e866ee2de3f016d88a616",
     "chrome/browser/content/browser/aiwindow/components/assistant-message-footer.css": "638016ea4b1f123b7e6f2b1d9bb3fb750b34c8c57b95b56619072a637dd5ba19",
@@ -2356,7 +2356,7 @@
     "chrome/toolkit/content/global/bindings/timekeeper.js": "fdccc112a17084dd6881027d5bd4a899a4403892b79c422d04c126385264fd29",
     "chrome/toolkit/content/global/bindings/timepicker.js": "8b63f5cbdd80b4739fab5a7bd1675c520f98a4a1c316c3c7496bf155ae5f941d",
     "chrome/toolkit/content/global/buildconfig.css": "e9cd781bbc7ee82f28a71520352a4b2c7ade454a87c51ca6c882ba69720a2330",
-    "chrome/toolkit/content/global/buildconfig.html": "ea0919191e87717761e1d679ed5714be3aeded9ee5a271f2cb1e8f0c6deea522",
+    "chrome/toolkit/content/global/buildconfig.html": "76c2eeda41c9ece4e442d5cd44d7313758166812b3ab3f15dd12aa36882f905c",
     "chrome/toolkit/content/global/certviewer/certDecoder.mjs": "03ba917df792554ed07ff559b30a846ca7e3315f838d0f2931cb527a86ad4fa5",
     "chrome/toolkit/content/global/certviewer/certviewer.css": "66defee9ba236bfb58d0e0283ec9abfe3509648bd6704a831edf7b69537213f1",
     "chrome/toolkit/content/global/certviewer/certviewer.html": "4b1478b882e97771965bfe39403455349f1a7a02a1ca7e716a6f711e1432cdaa",
