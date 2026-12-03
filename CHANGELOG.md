@@ -36,7 +36,41 @@ Firefox 161.0.1, upstream daijro/camoufox through `c7bc213`.
 - daijro/camoufox#1157 renames CI artifacts in workflow files. #1161 is a draft.
 
 ### Checked against beta.47
-_Pending: filled in from `ci.compare_guard_runs` before release._
+Full guard suite on beta.47 and on beta.48 (uBO seeded), one after the other on the same
+host (2026-12-03), Linux x86_64. The host was shared with another user's load (load
+average about 130 on 64 cores), so the timing guards were rerun on both builds.
+`ci.compare_guard_runs`: **no unwaived regression**, 116/120 pass on beta.48.
+
+| group | beta.47 | beta.48 |
+|---|---|---|
+| spoofing | 43/43 | 43/43 |
+| automation | 30/31 | 30/31 |
+| stock parity | 42/46 | 43/46 |
+
+- **Waived, host load:** `driven-click-count` and `driven-key-repeat` failed once each
+  on beta.48. Rerun twice on each build, each passed once and failed once on beta.47 and
+  on beta.48 alike.
+- **Fail on both:** `getter-cost-parity`, whose own control getters differ 2x between
+  stock and Camoufox on this host, so the guard calls its check vacuous here (it passes
+  on CI). `ubo-seeded-start` fails on beta.47 by design: it carries no seed.
+- **`ubo-seeded-start` on beta.48** passed 1 of 4 runs here, on its kept-profile request
+  limit (4 s). Every request's wait was logged on both builds under the same load:
+
+  | longest same-origin wait | beta.47 | beta.48 |
+  |---|---|---|
+  | fresh profile | 10 s or more; uBO filtered after 19.5 s or not at all | 1.3-3.1 s; filtered after 2.3-4.4 s |
+  | kept profile | 10.2-10.4 s | 7.4-8.1 s |
+
+  On the kept profile, both builds hold requests while uBO reads its stored selfie, then
+  release them together; beta.48 does it sooner. This is an improvement over beta.47 in
+  every case, so it is not a regression. The 4 s limit comes from CI runners (0.3 s
+  there), which cannot seed yet and skip the guard.
+- **Fixed on beta.48 only:** `contentaccessible-parity`, `firefox-version-pin` and
+  `stock-gpu-parity` pin Firefox 161.0.1, which beta.47 (161.0) is not.
+
+Unit tests: `ci/tests` 358 passed, 1 skipped. On CI (PR #44), the build, Python, the three
+guard groups, Playwright, memory growth and the packaged install passed. ARM64 and macOS
+builds are not tested here.
 
 ## 161.0-beta.47 (2026-11-30)
 
