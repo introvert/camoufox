@@ -29,10 +29,11 @@ Add `## <version>-<release> (unreleased)` at the top of `CHANGELOG.md`:
 
 A fix that cannot be stated in one bullet is not understood yet.
 
-## 3. Build: arm64 first
+## 3. Build: this machine's target first
 
-Build all four targets locally in the build container (`multibuild.py`):
-`linux:arm64`, `linux:x86_64`, `macos:arm64`, `macos:x86_64`, with arm64 first. Only
+Build Linux x86_64 first, in the build container (`TARGETS=linux:x86_64`, `multibuild.py`),
+and run step 4 on it. Build the other targets (`linux:arm64`, `macos:arm64`,
+`macos:x86_64`) only after the x86_64 build passes and the maintainer confirms. Only
 Linux x86_64 is tested here, and the release notes say so.
 
 Then seed every package's uBlock Origin
