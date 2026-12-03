@@ -4,7 +4,7 @@ One entry per browser release, newest first. Each entry says what was fixed and 
 the release was checked against the one before it (docs/RELEASING.md). The release
 notes on GitHub are made from the entry.
 
-## 161.0.1-beta.48 (unreleased)
+## 161.0.1-beta.48 (2026-12-03)
 
 Firefox 161.0.1, upstream daijro/camoufox through `c7bc213`.
 
@@ -65,6 +65,9 @@ average about 130 on 64 cores), so the timing guards were rerun on both builds.
   release them together; beta.48 does it sooner. This is an improvement over beta.47 in
   every case, so it is not a regression. The 4 s limit comes from CI runners (0.3 s
   there), which cannot seed yet and skip the guard.
+- `context-relaunch-parity` failed once on CI (a window 12 px taller in the context than
+  on relaunch). Rerun: it passed on CI, and 3/3 locally on beta.48; beta.47 fails it 1 of
+  3 the same way, so it is older than this release.
 - **Fixed on beta.48 only:** `contentaccessible-parity`, `firefox-version-pin` and
   `stock-gpu-parity` pin Firefox 161.0.1, which beta.47 (161.0) is not.
 
