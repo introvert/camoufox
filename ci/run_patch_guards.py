@@ -108,6 +108,7 @@ GROUPS: Dict[str, Tuple[str, ...]] = {
         "tab-switch-budget",
         "trusted-events",
         "ubo-lists-frozen",
+        "ubo-seeded-start",
         "visible-automation-cues",
         "webrequest-blocking-timeout",
         "webdriver-bidi-tabs",
@@ -198,6 +199,21 @@ def leftover_browsers(binary: Path) -> List[str]:
     return found
 
 
+def ci_cannot_seed_ubo() -> bool:
+    """True on CI while tests.yml does not seed the bundled uBO.
+
+    The seed (browser/scripts/fetch-ubo.py seed) is added after the build, by
+    the workflow steps from daijro/camoufox#1159. This fork cannot push
+    workflow files yet, so the browser CI builds or downloads has no seed and
+    ubo-seeded-start would always fail there. A local release seeds every
+    package and runs the guard with no CI variable set (docs/RELEASING.md), so
+    it is enforced there, and on CI too once tests.yml calls seed-ubo.sh.
+    """
+    workflow = REPO_ROOT / ".github" / "workflows" / "tests.yml"
+    return bool(os.environ.get("CI")) and workflow.is_file() \
+        and "seed-ubo.sh" not in workflow.read_text(encoding="utf-8")
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path)
@@ -224,6 +240,11 @@ def main(argv: Optional[List[str]] = None) -> int:
             filter(None, [str(REPO_ROOT / "python" / "src"), os.environ.get("PYTHONPATH", "")])
         ),
     }
+
+    if ci_cannot_seed_ubo():
+        allowed = [a for a in os.environ.get("CAMOUFOX_TEST_ALLOW_MISSING", "").split(",") if a]
+        env["CAMOUFOX_TEST_ALLOW_MISSING"] = ",".join(allowed + ["ubo-seed"])
+        result.note("CI browser carries no uBO seed (tests.yml cannot seed it yet): ubo-seed allowed missing")
 
     selected = [
         g for g in guards()
