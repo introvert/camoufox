@@ -19,7 +19,7 @@ Firefox 161.0.1, upstream daijro/camoufox through `c7bc213`.
   bundled uBO starts from a selfie shipped in the package, instead of compiling its lists
   while it holds the page's requests. The workflow half is not in this fork: a local
   release seeds every package, and `ubo-seeded-start` checks the result
-  (docs/RELEASING.md step 5).
+  (docs/RELEASING.md step 3).
 
 ### Already in the fork
 - daijro/camoufox#1158: the locale is computed once and thread-safely, the
