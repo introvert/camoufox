@@ -4,6 +4,40 @@ One entry per browser release, newest first. Each entry says what was fixed and 
 the release was checked against the one before it (docs/RELEASING.md). The release
 notes on GitHub are made from the entry.
 
+## 161.0.1-beta.48 (unreleased)
+
+Firefox 161.0.1, upstream daijro/camoufox through `c7bc213`.
+
+### Fixed
+- **Firefox 161.0.1.** PGO profiles, Remote Settings dumps and the contentaccessible
+  manifest are pinned to 161.0.1. The manifest was regenerated from the stock 161.0.1
+  build, and four file hashes changed. The patch stack applies to clean 161.0.1 sources.
+- **Memory stays bounded when pages keep opening and closing** (daijro/camoufox#1162).
+  Juggler minimizes the parent's memory every tenth closed page. Before, the parent grew
+  by about 10 MB per page, with no bound: 3.2 GB after 300 pages.
+- **A fresh profile no longer waits 4-7 s for uBlock Origin** (daijro/camoufox#1159). The
+  bundled uBO starts from a selfie shipped in the package, instead of compiling its lists
+  while it holds the page's requests. The workflow half is not in this fork: a local
+  release seeds every package, and `ubo-seeded-start` checks the result
+  (docs/RELEASING.md step 5).
+
+### Already in the fork
+- daijro/camoufox#1158: the locale is computed once and thread-safely, the
+  Accept-Language dirty flag is cleared first, and plain `http://` keeps its own
+  Accept-Encoding. Its tests are taken; they pass on the fork's patches.
+
+### Not taken from upstream
+- **The launchers' move to CamouBrowser/camoucore** (daijro/camoufox#1149 and follow-ups).
+  This fork keeps its own `python/` and `typescript/` launchers: the Android persona and
+  the window and iframe fixes live there. Upstream's other changes since `41ca0e4` are
+  the move's plumbing and comment updates, with no browser change.
+- camoucore `63f6113`: the launcher half of #1140, a warning when a context proxy carries
+  the browser's own traffic. This fork routes that traffic on purpose (#1065).
+- daijro/camoufox#1157 renames CI artifacts in workflow files. #1161 is a draft.
+
+### Checked against beta.47
+_Pending: filled in from `ci.compare_guard_runs` before release._
+
 ## 161.0-beta.47 (2026-11-30)
 
 Firefox 161.0, upstream daijro/camoufox through `41ca0e4`.

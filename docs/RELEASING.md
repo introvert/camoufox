@@ -71,6 +71,19 @@ pass counts per group.
 
 - Open a PR with the changelog entry, merge it, and tag the merge
   (`v<version>-<release>`).
+- Seed every package's uBlock Origin before computing the checksums
+  (daijro/camoufox#1159; upstream does this in `release.yml`, which this fork cannot
+  push). The Linux x86_64 build generates the seed, and every zip takes the same one:
+
+  ```bash
+  unzip -q dist/camoufox-<v>-lin.x86_64.zip -d /tmp/seed-src
+  bash browser/scripts/seed-ubo.sh /tmp/seed-src /tmp/seed-out
+  for z in dist/camoufox-<v>-*.zip; do python3 browser/scripts/fetch-ubo.py inject "$z" /tmp/seed-out/camoufox-seed; done
+  ```
+
+  Run the step 4 regression check on the seeded Linux zip, not on the raw build:
+  `ubo-seeded-start` fails on an unseeded browser. It is skipped only on CI, while
+  `tests.yml` cannot seed.
 - Upload the four zips and `SHA256SUMS.txt`. Releases are pre-releases.
 - Replace "(unreleased)" with the date. The GitHub release body is the changelog
   entry.
