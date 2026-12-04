@@ -4,6 +4,25 @@ One entry per browser release, newest first. Each entry says what was fixed and 
 the release was checked against the one before it (docs/RELEASING.md). The release
 notes on GitHub are made from the entry.
 
+## 161.0.1-beta.49 (unreleased)
+
+Firefox 161.0.1, upstream daijro/camoufox through `c7bc213`.
+
+### Fixed
+- **A context keeps its device across a COOP page.** A page that sends
+  `Cross-Origin-Opener-Policy` replaces the tab's top browsing context, and Firefox carries
+  only the user agent over to the new one. A `NewContext(os="android")` phone on a desktop
+  launch then reported `maxTouchPoints` 0, a fine pointer and `devicePixelRatio` 1 on such a
+  page (www.whatismybrowser.com sends `same-origin`) and on every page the tab loaded after
+  it. A desktop context lost its scale factor the same way. beta.47 and beta.48 alike.
+  Juggler re-applies the context's overrides when the tab switches process, as upstream
+  Playwright does since r1584. `mobile-mode` now loads a COOP page in a phone context: it
+  fails on beta.48 and passes on beta.49.
+- **A phone context on a desktop launch at a display scale** (launcher only, so the
+  `python/` and `typescript/` packages, PR #45). `NewContext(os="android")` raised "No
+  recorded phone has a device pixel ratio of 1.25" whenever the launch drew a 1.25 or 1.5
+  display scale: 24 of 60 Linux launches here. The phone now renders at its own ratio.
+
 ## 161.0.1-beta.48 (2026-12-03)
 
 Firefox 161.0.1, upstream daijro/camoufox through `c7bc213`.
