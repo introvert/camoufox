@@ -58,8 +58,33 @@ def test_a_desktop_context_claims_the_ratio_its_browser_renders_at(os):
 def test_a_desktop_launch_at_a_display_scale_shares_it():
     options = {"env": {}, "firefox_user_prefs": {"layout.css.devPixelsPerPx": "1.25"}}
     assert launch_machine(options)["device_pixel_ratio"] == 1.25
+    assert launch_machine(options)["phone_launch"] is False
     options["firefox_user_prefs"] = {}
     assert launch_machine(options)["device_pixel_ratio"] is None
+
+
+@pytest.mark.parametrize("api", ["sync", "async"])
+@pytest.mark.parametrize("scale", [1, 1.25, 1.5, 2])
+def test_a_phone_context_on_a_desktop_launch_at_a_display_scale(api, scale):
+    # A desktop launch's display scale is no phone's, so NewContext(os="android")
+    # on a launch drawn at 1.25 or 1.5 raised "No recorded phone has a device
+    # pixel ratio of 1.25". The phone renders at its own ratio, as on a launch
+    # at the host's scale.
+    for _ in range(5):
+        options, _ = _new_context(api, {"device_pixel_ratio": scale, "phone_launch": False},
+                                  os="android", i_know_what_im_doing=True)
+        assert options["device_scale_factor"] >= 2.5
+        assert options["has_touch"] is True
+
+
+def test_a_launch_machine_passes_as_keyword_arguments():
+    # Guards draw "the identity NewContext would draw" with
+    # generate_context_fingerprint(**browser._camoufox_machine).
+    options = {"env": {}, "firefox_user_prefs": {"layout.css.devPixelsPerPx": "1.25"}}
+    for _ in range(5):
+        fp = generate_context_fingerprint(os="android", i_know_what_im_doing=True,
+                                          **launch_machine(options))
+        assert fp["context_options"]["device_scale_factor"] >= 2.5
 
 
 def test_no_phone_renders_at_a_desktop_ratio():

@@ -1309,10 +1309,7 @@ export function launchesMobile(fromOptions: Record<string, any>): boolean {
  * (fixHardwareConcurrency), and the pixel ratio the whole browser renders at
  * when the launch sets one (a phone's, or a desktop's display scale).
  */
-export function launchMachine(fromOptions: Record<string, any>): {
-	hardware_concurrency: number | null;
-	device_pixel_ratio: number | null;
-} {
+export function launchMachine(fromOptions: Record<string, any>): Machine {
 	const blob = camouConfigBlob(fromOptions);
 	const config = blob ? JSON.parse(blob) : {};
 	const dpr = Number(
@@ -1321,6 +1318,7 @@ export function launchMachine(fromOptions: Record<string, any>): {
 	return {
 		hardware_concurrency: config["navigator.hardwareConcurrency"] ?? null,
 		device_pixel_ratio: dpr > 0 ? dpr : null,
+		phone_launch: coherence.isMobileConfig(config),
 	};
 }
 
@@ -1461,7 +1459,9 @@ export async function hostIdentity(
 /** What launchMachine() records: what every context of a browser shares. */
 export interface Machine {
 	hardware_concurrency: number | null;
+	/** A phone's, or a desktop's display scale (phone_launch says which). */
 	device_pixel_ratio: number | null;
+	phone_launch: boolean;
 }
 
 /**
@@ -1508,6 +1508,7 @@ export function machineFromProbe(
 	const machine: Machine = {
 		hardware_concurrency: facts.cores,
 		device_pixel_ratio: mobile ? Number(facts.devicePixelRatio) : null,
+		phone_launch: mobile,
 	};
 	if (facts.covered) return [null, machine];
 	const gpu: Gpu | null =

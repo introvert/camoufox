@@ -276,7 +276,11 @@ describe("machineFromProbe", () => {
 	it("binds an uncovered browser's contexts to its host", () => {
 		expect(machineFromProbe(facts)).toEqual([
 			["lin", ["Intel", "Intel(R) HD Graphics, or similar"]],
-			{ hardware_concurrency: 6, device_pixel_ratio: null },
+			{
+				hardware_concurrency: 6,
+				device_pixel_ratio: null,
+				phone_launch: false,
+			},
 		]);
 	});
 

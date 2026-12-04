@@ -852,13 +852,15 @@ def launch_machine(from_options: Dict[str, Any]) -> Dict[str, Any]:
     """What a launch's contexts share because the browser has one of each, as
     generate_context_fingerprint() arguments: the cores a page can measure
     (fix_hardware_concurrency), and the pixel ratio the whole browser renders
-    at when the launch sets one (a phone's, or a desktop's display scale)."""
+    at when the launch sets one (a phone's, or a desktop's display scale), and
+    which of the two it is."""
     blob = _camou_config_blob(from_options)
     config = orjson.loads(blob) if blob else {}
     dpr = float(from_options.get('firefox_user_prefs', {}).get('layout.css.devPixelsPerPx') or -1)
     return {
         'hardware_concurrency': config.get('navigator.hardwareConcurrency'),
         'device_pixel_ratio': dpr if dpr > 0 else None,
+        'phone_launch': is_mobile_config(config),
     }
 
 
@@ -1091,6 +1093,7 @@ def machine_from_probe(facts: Dict[str, Any]) -> Tuple[HostIdentity, Dict[str, A
     machine = {
         'hardware_concurrency': facts['cores'],
         'device_pixel_ratio': float(facts['devicePixelRatio']) if mobile else None,
+        'phone_launch': mobile,
     }
     if facts['covered']:
         return None, machine

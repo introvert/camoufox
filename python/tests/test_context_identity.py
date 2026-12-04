@@ -218,7 +218,7 @@ class TestConnectedBrowser:
     def test_an_uncovered_browser_binds_its_contexts_to_its_host(self):
         assert machine_from_probe(self.FACTS) == (
             ('lin', ('Intel', 'Intel(R) HD Graphics, or similar')),
-            {'hardware_concurrency': 6, 'device_pixel_ratio': None},
+            {'hardware_concurrency': 6, 'device_pixel_ratio': None, 'phone_launch': False},
         )
 
     def test_a_software_renderer_binds_the_os_only(self):
@@ -231,7 +231,8 @@ class TestConnectedBrowser:
     def test_a_phone_browser_keeps_its_ratio(self):
         facts = {**self.FACTS, 'covered': True, 'devicePixelRatio': 2.625,
                  'userAgent': 'Mozilla/5.0 (Android 16; Mobile; rv:159.0) Gecko/159.0 Firefox/159.0'}
-        assert machine_from_probe(facts)[1] == {'hardware_concurrency': 6, 'device_pixel_ratio': 2.625}
+        assert machine_from_probe(facts)[1] == {'hardware_concurrency': 6, 'device_pixel_ratio': 2.625,
+                                                'phone_launch': True}
 
     def test_contexts_opened_at_once_ask_once(self):
         browser = mock.MagicMock(spec=['version', 'new_context'])
