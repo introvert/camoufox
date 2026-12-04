@@ -1946,6 +1946,7 @@ def draw_context_identity(
     device_pixel_ratio: Optional[float] = None,
     hardware_concurrency: Optional[int] = None,
     i_know_what_im_doing: bool = False,
+    phone_launch: Optional[bool] = None,
 ) -> Dict[str, Any]:
     """
     A context's identity: `{"salt": str, "config": {...}}`, plain JSON a caller
@@ -1979,7 +1980,13 @@ def draw_context_identity(
             measure whatever the context claims (fix_hardware_concurrency).
         i_know_what_im_doing: Silences the warning that a phone takes its
             voices and GPU from the Linux pools, and the warning for overrides.
+        phone_launch: False when `device_pixel_ratio` is a desktop launch's
+            display scale (launch_machine). A phone context then renders at
+            its own device's ratio (Playwright's deviceScaleFactor), as on a
+            launch at the host's scale: no phone has a desktop's 1.25 or 1.5.
     """
+    # The ratio a phone identity must have: a phone launch's.
+    phone_ratio = None if phone_launch is False else device_pixel_ratio
     overrides = dict(overrides or {})
     drop_audio_seed(overrides)
     _check_overrides(overrides, hardware_concurrency)
@@ -2004,10 +2011,11 @@ def draw_context_identity(
                 config['window.devicePixelRatio'] = preset['screen']['devicePixelRatio']
         else:
             salt = identity_salt()
-            # A phone renders at the launch's pixel ratio whatever the context
-            # claims (layout.css.devPixelsPerPx is the whole browser's).
-            fp = (_generate_android_fingerprint(device_pixel_ratio)
-                  if os == 'android' and device_pixel_ratio else generate_fingerprint(os=os))
+            # On a phone launch, a phone renders at the launch's pixel ratio
+            # whatever the context claims (layout.css.devPixelsPerPx is the
+            # whole browser's).
+            fp = (_generate_android_fingerprint(phone_ratio)
+                  if os == 'android' and phone_ratio else generate_fingerprint(os=os))
             config = from_fpgen(fp, ff_version)
             # fpgen's Linux pool now and then pairs the Linux UA with a Windows
             # platform and oscpu, which launch_options() corrects too.
@@ -2044,9 +2052,9 @@ def draw_context_identity(
     config.update(overrides)
     fit_window_to_caller(config, overrides, drawn_window)
     ratio = config.get('window.devicePixelRatio')
-    if device_pixel_ratio and is_mobile_config(config) and ratio is not None and ratio != device_pixel_ratio:
+    if phone_ratio and is_mobile_config(config) and ratio is not None and ratio != phone_ratio:
         raise ValueError(
-            f'window.devicePixelRatio {ratio}: this phone launch renders at {device_pixel_ratio} '
+            f'window.devicePixelRatio {ratio}: this phone launch renders at {phone_ratio} '
             '(layout.css.devPixelsPerPx is the whole browser\'s). Launch another browser for another ratio.'
         )
     if before is not None:

@@ -2302,6 +2302,12 @@ export interface DrawContextIdentityOptions {
 	device_pixel_ratio?: number | null;
 	hardware_concurrency?: number | null;
 	i_know_what_im_doing?: boolean;
+	/**
+	 * false when `device_pixel_ratio` is a desktop launch's display scale
+	 * (launchMachine). A phone context then renders at its own device's ratio
+	 * (Playwright's deviceScaleFactor): no phone has a desktop's 1.25 or 1.5.
+	 */
+	phone_launch?: boolean | null;
 }
 
 /**
@@ -2331,8 +2337,11 @@ export function drawContextIdentity(
 		device_pixel_ratio,
 		hardware_concurrency,
 		i_know_what_im_doing = false,
+		phone_launch,
 	}: DrawContextIdentityOptions = {},
 ): ContextIdentity {
+	// The ratio a phone identity must have: a phone launch's.
+	const phoneRatio = phone_launch === false ? null : device_pixel_ratio;
 	const ov: Config = { ...(overrides ?? {}) };
 	dropAudioSeed(ov);
 	checkOverrides(ov, hardware_concurrency);
@@ -2360,11 +2369,12 @@ export function drawContextIdentity(
 		if (pyTruthy(dpr)) config["window.devicePixelRatio"] = dpr;
 	} else {
 		salt = identitySalt();
-		// A phone renders at the launch's pixel ratio whatever the context
-		// claims (layout.css.devPixelsPerPx is the whole browser's).
+		// On a phone launch, a phone renders at the launch's pixel ratio
+		// whatever the context claims (layout.css.devPixelsPerPx is the whole
+		// browser's).
 		const fp =
-			os === "android" && device_pixel_ratio
-				? generateAndroidFingerprint(device_pixel_ratio)
+			os === "android" && phoneRatio
+				? generateAndroidFingerprint(phoneRatio)
 				: generateFingerprint({ os: os ?? undefined });
 		config = fromFpgen(fp, ff_version);
 		// fpgen's Linux pool now and then pairs the Linux UA with a Windows
@@ -2410,13 +2420,13 @@ export function drawContextIdentity(
 	fitWindowToCaller(config, Object.keys(ov), drawnWindow);
 	const ratio = config["window.devicePixelRatio"];
 	if (
-		device_pixel_ratio &&
+		phoneRatio &&
 		isMobileConfig(config) &&
 		!isNone(ratio) &&
-		ratio !== device_pixel_ratio
+		ratio !== phoneRatio
 	) {
 		throw new ValueError(
-			`window.devicePixelRatio ${pyStr(ratio)}: this phone launch renders at ${pyStr(device_pixel_ratio)} ` +
+			`window.devicePixelRatio ${pyStr(ratio)}: this phone launch renders at ${pyStr(phoneRatio)} ` +
 				"(layout.css.devPixelsPerPx is the whole browser's). Launch another browser for another ratio.",
 		);
 	}

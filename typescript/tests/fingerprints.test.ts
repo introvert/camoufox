@@ -1244,8 +1244,34 @@ describe.skipIf(!MODEL.ok)("fpgen generation (needs the model)", () => {
 			firefoxUserPrefs: { "layout.css.devPixelsPerPx": "1.25" },
 		};
 		expect(launchMachine(options).device_pixel_ratio).toBe(1.25);
+		expect(launchMachine(options).phone_launch).toBe(false);
 		options.firefoxUserPrefs = {};
 		expect(launchMachine(options).device_pixel_ratio).toBeNull();
+	});
+
+	it.each([
+		1, 1.25, 1.5, 2,
+	])("a phone context on a desktop launch at %s renders at its own ratio", async (scale) => {
+		// A desktop launch's display scale is no phone's, so
+		// NewContext({os: "android"}) on a launch drawn at 1.25 or 1.5 threw
+		// "No recorded phone has a device pixel ratio of 1.25".
+		for (let i = 0; i < 5; i++) {
+			let options: Record<string, any> = {};
+			const browser = {
+				version: () => "159.0",
+				_camoufoxMachine: { device_pixel_ratio: scale, phone_launch: false },
+				newContext: async (o: Record<string, any>) => {
+					options = o;
+					return { addInitScript: async () => undefined };
+				},
+			};
+			await NewContext(browser as any, {
+				os: "android",
+				i_know_what_im_doing: true,
+			});
+			expect(options.deviceScaleFactor).toBeGreaterThanOrEqual(2.5);
+			expect(options.hasTouch).toBe(true);
+		}
 	});
 
 	it("a phone context is its phone launch's device", async () => {
