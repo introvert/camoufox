@@ -77,6 +77,16 @@ def test_a_phone_context_on_a_desktop_launch_at_a_display_scale(api, scale):
         assert options["has_touch"] is True
 
 
+def test_a_launch_machine_passes_as_keyword_arguments():
+    # Guards draw "the identity NewContext would draw" with
+    # generate_context_fingerprint(**browser._camoufox_machine).
+    options = {"env": {}, "firefox_user_prefs": {"layout.css.devPixelsPerPx": "1.25"}}
+    for _ in range(5):
+        fp = generate_context_fingerprint(os="android", i_know_what_im_doing=True,
+                                          **launch_machine(options))
+        assert fp["context_options"]["device_scale_factor"] >= 2.5
+
+
 def test_no_phone_renders_at_a_desktop_ratio():
     with pytest.raises(ValueError, match="pixel ratio of 1"):
         generate_context_fingerprint(os="android", device_pixel_ratio=1, i_know_what_im_doing=True)

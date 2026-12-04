@@ -2243,17 +2243,20 @@ def generate_context_fingerprint(
     i_know_what_im_doing: bool = False,
     identity: Optional[Dict[str, Any]] = None,
     geolocation: Optional[Dict[str, float]] = None,
+    phone_launch: Optional[bool] = None,
 ) -> Dict[str, Any]:
     """
     Draw (or replay) a context identity and render it: a dict with
     `init_script`, `context_options` (Playwright options), `config` and
     `identity` (draw_context_identity's result, to store and replay).
+    A launch's machine (launch_machine) passes as keyword arguments.
     """
     drawn = draw_context_identity(
         identity, preset=preset, os=os, ff_version=ff_version, locale=locale, timezone=timezone,
         webrtc_ip=webrtc_ip, geolocation=geolocation, overrides=config_overrides,
         webgl_config=webgl_config, device_pixel_ratio=device_pixel_ratio,
         hardware_concurrency=hardware_concurrency, i_know_what_im_doing=i_know_what_im_doing,
+        phone_launch=phone_launch,
     )
     return {**render_context_identity(drawn, ff_version, i_know_what_im_doing), 'identity': drawn}
 
