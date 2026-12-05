@@ -664,6 +664,7 @@ export class PageTarget {
       helper.addProgressListener(tab.linkedBrowser, navigationListener, Ci.nsIWebProgress.NOTIFY_LOCATION),
       helper.addEventListener(this._linkedBrowser, 'DOMModalDialogClosed', event => this._updateModalDialogs()),
       helper.addEventListener(this._linkedBrowser, 'WillChangeBrowserRemoteness', event => this._willChangeBrowserRemoteness()),
+      helper.addEventListener(this._linkedBrowser, 'DidChangeBrowserRemoteness', event => this._didChangeBrowserRemoteness()),
     ];
 
     this._disposed = false;
@@ -773,6 +774,18 @@ export class PageTarget {
 
   _willChangeBrowserRemoteness() {
     this.removeActor(this._actor);
+  }
+
+  _didChangeBrowserRemoteness() {
+    // From upstream Playwright (r1584): a cross-origin-opener-policy navigation
+    // replaces the top-level browsing context, and
+    // CanonicalBrowsingContext::ReplacedBy() does not carry the emulation
+    // overrides over. A phone context on a desktop launch then lost its touch,
+    // coarse pointer and devicePixelRatio on any COOP site
+    // (www.whatismybrowser.com sends `same-origin`), and kept them lost for the
+    // rest of the tab. The event fires synchronously during the process
+    // switch, before the new document's scripts run.
+    this.updateOverridesForBrowsingContext();
   }
 
   dialog(dialogId) {

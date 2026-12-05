@@ -550,6 +550,24 @@ async def run_package(binary: Path) -> bool:
         width = await page.evaluate("() => innerWidth")
         vp = await read_viewports(page, width, mobile=True)
         ok &= compare("package, NewContext(os='android'): meta viewport", vp, vp)
+        # A cross-origin-opener-policy page replaces the tab's top browsing
+        # context, which dropped the context's touch, pointer and pixel ratio
+        # overrides for the rest of the tab (www.whatismybrowser.com sends
+        # `same-origin`).
+        ratio = await page.evaluate("() => devicePixelRatio")
+        srv = serve()
+        try:
+            for step in ("COOP page", "after the COOP page"):
+                url = (f"http://127.0.0.1:{srv.server_address[1]}/coep" if step == "COOP page"
+                       else page_with_meta("width=device-width"))
+                await page.goto(url)
+                got = await page.evaluate(PROBE_JS)
+                got["devicePixelRatio"] = await page.evaluate("() => devicePixelRatio")
+                ok &= compare(f"package, NewContext(os='android'): {step}", got,
+                              {**PHONE, "devicePixelRatio": ratio})
+        finally:
+            srv.shutdown()
+            srv.server_close()
     return ok
 
 
