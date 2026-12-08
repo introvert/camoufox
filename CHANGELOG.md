@@ -4,7 +4,7 @@ One entry per browser release, newest first. Each entry says what was fixed and 
 the release was checked against the one before it (docs/RELEASING.md). The release
 notes on GitHub are made from the entry.
 
-## 161.0.1-beta.49 (unreleased)
+## 161.0.1-beta.49 (2026-12-08)
 
 Firefox 161.0.1, upstream daijro/camoufox through `c7bc213`.
 
