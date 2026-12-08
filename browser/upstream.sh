@@ -1,2 +1,2 @@
 version=161.0.1
-release=beta.48
+release=beta.49

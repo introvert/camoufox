@@ -4,6 +4,52 @@ One entry per browser release, newest first. Each entry says what was fixed and 
 the release was checked against the one before it (docs/RELEASING.md). The release
 notes on GitHub are made from the entry.
 
+## 161.0.1-beta.49 (2026-12-08)
+
+Firefox 161.0.1, upstream daijro/camoufox through `c7bc213`.
+
+### Fixed
+- **A context keeps its device across a COOP page.** A page that sends
+  `Cross-Origin-Opener-Policy` replaces the tab's top browsing context, and Firefox carries
+  only the user agent over to the new one. A `NewContext(os="android")` phone on a desktop
+  launch then reported `maxTouchPoints` 0, a fine pointer and `devicePixelRatio` 1 on such a
+  page (www.whatismybrowser.com sends `same-origin`) and on every page the tab loaded after
+  it. A desktop context lost its scale factor the same way. beta.47 and beta.48 alike.
+  Juggler re-applies the context's overrides when the tab switches process, as upstream
+  Playwright does since r1584. `mobile-mode` now loads a COOP page in a phone context: it
+  fails on beta.48 and passes on beta.49.
+- **A phone context on a desktop launch at a display scale** (launcher only, so the
+  `python/` and `typescript/` packages, PR #45). `NewContext(os="android")` raised "No
+  recorded phone has a device pixel ratio of 1.25" whenever the launch drew a 1.25 or 1.5
+  display scale: 24 of 60 Linux launches here. The phone now renders at its own ratio.
+
+### Checked against beta.48
+Full guard suite on beta.48 and on beta.49 (both uBO seeded), one after the other on the
+same host (2026-12-04), Linux x86_64. beta.48 ran at load average 5-10; another user's
+jobs raised it to 110-150 (64 cores) during beta.49's run and the reruns.
+`ci.compare_guard_runs`: **no unwaived regression**, 118/120 pass on beta.49.
+
+| group | beta.48 | beta.49 |
+|---|---|---|
+| spoofing | 42/43 | 43/43 |
+| automation | 31/31 | 31/31 |
+| stock parity | 46/46 | 44/46 |
+
+- **Fixed:** `mobile-mode`, the COOP check added in this release (above).
+- **Waived, host load:** `driven-click-count` and `getter-cost-parity` failed on beta.49.
+  Rerun twice on each build, alternating builds under the same load: `getter-cost-parity`
+  failed 4/4 on beta.48 and 4/4 on beta.49; `driven-click-count` passed 1/4 on beta.48
+  and 2/4 on beta.49. beta.49 changes only a Juggler listener, outside both paths.
+
+Sites, beta.49 on Linux x86_64 with each persona, against beta.48's results: no change
+(whatismybrowser names the claimed OS; sannysoft fails only "Chrome (New)"; CreepJS
+6-13% like headless; BrowserScan 80-90%). A `NewContext(os="android")` phone keeps
+`devicePixelRatio`, 5 touch points, a coarse pointer and its window size through
+www.whatismybrowser.com and every page loaded after it, in the same tab and in a new one.
+
+PR #46's CI passed the build, Python, TypeScript, the three guard groups, Playwright,
+memory growth and the packaged install. ARM64 and macOS builds are not tested here.
+
 ## 161.0.1-beta.48 (2026-12-03)
 
 Firefox 161.0.1, upstream daijro/camoufox through `c7bc213`.
