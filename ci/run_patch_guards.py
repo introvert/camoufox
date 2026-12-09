@@ -43,6 +43,7 @@ GROUPS: Dict[str, Tuple[str, ...]] = {
         "context-identity-follows",
         "context-identity-swap",
         "context-app-version",
+        "context-font-local-routes",
         "context-http-user-agent",
         "context-lists-across-processes",
         "context-locale-follows",
