@@ -55,6 +55,7 @@ GROUPS: Dict[str, Tuple[str, ...]] = {
         "geolocation-accuracy",
         "ipv4-only-network",
         "locale-explicit-names",
+        "media-codec-decoding-info",
         "media-devices-coherence",
         "mobile-mode",
         "native-line-break",

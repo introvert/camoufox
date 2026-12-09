@@ -39,7 +39,7 @@ be listed there.
 | `force-default-pointer.patch` | `navigator.maxTouchPoints`, `mobile` (switches both pointer sets to Android's coarse, non-hovering touchscreen) |
 | `geolocation-spoofing.patch` | `geolocation:*` |
 | `locale-spoofing.patch` | `locale:*`, `navigator.language` |
-| `media-codec-spoofing.patch` | `media:spoof_codecs` (bypasses `PDMFactory::Supports()` in `MP4Decoder`/`MatroskaDecoder` so `canPlayType()`/`isTypeSupported()` don't leak system codec libraries, and answers `decodingInfo()` to match) |
+| `media-codec-spoofing.patch` | `media:spoof_codecs` (bypasses the system decoder check in `MP4Decoder`/`MatroskaDecoder` so `canPlayType()`/`isTypeSupported()` don't leak system codec libraries, and stands in with software decoding support in `PDMFactorySupport` and `PDMFactory::StrictSupportsAsync`, only where no real decoder answered, so `decodingInfo()` agrees) |
 | `media-device-spoofing.patch` | `mediaDevices:*` |
 | `mobile-meta-viewport.patch` | `mobile`, `mobile:zoom` (honours `<meta name="viewport">` in mobile mode, or in RDM for an Android `isMobile` context; zooming is on for a phone unless `mobile:zoom` is false) |
 | `navigator-config-keys.patch` | `navigator.appCodeName`, `appName`, `product`, `productSub`, `vendor`, `buildID`, `cookieEnabled`, `onLine` (window, and workers where they expose them) |
