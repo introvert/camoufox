@@ -1,8 +1,7 @@
 diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/components/sessionstore/SessionStore.sys.mjs
-index da2abe1ded..05c44e64a5 100644
 --- a/browser/components/sessionstore/SessionStore.sys.mjs
 +++ b/browser/components/sessionstore/SessionStore.sys.mjs
-@@ -4931,8 +4931,19 @@ class _SessionStore {
+@@ -4907,8 +4907,19 @@ class _SessionStore {
     *        Window reference
     */
    maybeDontRestoreTabs(aWindow) {
@@ -22,4 +21,4 @@ index da2abe1ded..05c44e64a5 100644
 +    winData._maybeDontRestoreTabs = true;
    }
  
-   #isLastRestorableWindow() {
+   /**

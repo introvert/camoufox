@@ -89,7 +89,7 @@ diff --git a/dom/base/NavigatorManager.cpp b/dom/base/NavigatorManager.cpp
 diff --git a/dom/base/Navigator.cpp b/dom/base/Navigator.cpp
 --- a/dom/base/Navigator.cpp
 +++ b/dom/base/Navigator.cpp
-@@ -381,13 +381,14 @@ void Navigator::GetAcceptLanguages(nsTArray<nsString>& aLanguages,
+@@ -383,13 +383,14 @@ void Navigator::GetAcceptLanguages(nsTArray<nsString>& aLanguages,
  
    aLanguages.Clear();
  
@@ -108,7 +108,7 @@ diff --git a/dom/base/Navigator.cpp b/dom/base/Navigator.cpp
 diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/HttpBaseChannel.cpp
 --- a/netwerk/protocol/http/HttpBaseChannel.cpp
 +++ b/netwerk/protocol/http/HttpBaseChannel.cpp
-@@ -39,12 +39,13 @@
+@@ -40,12 +40,13 @@
  #include "mozilla/dom/BrowsingContext.h"
  #include "mozilla/dom/CanonicalBrowsingContext.h"
  #include "mozilla/dom/ContentChild.h"
@@ -122,7 +122,7 @@ diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/H
  #include "mozilla/dom/PolicyContainer.h"
  #include "mozilla/dom/ProcessIsolation.h"
  #include "mozilla/dom/RequestBinding.h"
-@@ -397,15 +398,21 @@ nsresult HttpBaseChannel::Init(nsIURI* aURI, uint32_t aCaps,
+@@ -398,15 +399,21 @@ nsresult HttpBaseChannel::Init(nsIURI* aURI, uint32_t aCaps,
    RefPtr<mozilla::dom::BrowsingContext> browsingContext;
    mLoadInfo->GetBrowsingContext(getter_AddRefs(browsingContext));
    if (!browsingContext) {
@@ -150,7 +150,7 @@ diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/H
 diff --git a/netwerk/protocol/http/nsHttpHandler.cpp b/netwerk/protocol/http/nsHttpHandler.cpp
 --- a/netwerk/protocol/http/nsHttpHandler.cpp
 +++ b/netwerk/protocol/http/nsHttpHandler.cpp
-@@ -36,12 +36,13 @@
+@@ -35,12 +35,13 @@
  #include "mozilla/StaticPrefs_privacy.h"
  #include "mozilla/StaticPrefs_security.h"
  #include "mozilla/StoragePrincipalHelper.h"
@@ -164,7 +164,7 @@ diff --git a/netwerk/protocol/http/nsHttpHandler.cpp b/netwerk/protocol/http/nsH
  #include "mozilla/glean/NetwerkProtocolHttpMetrics.h"
  #include "mozilla/intl/LocaleService.h"
  #include "mozilla/ipc/URIUtils.h"
-@@ -744,12 +745,15 @@ nsresult nsHttpHandler::AddAcceptAndDictionaryHeaders(
+@@ -729,12 +730,15 @@ nsresult nsHttpHandler::AddAcceptAndDictionaryHeaders(
      }
    }
    // guard may call aCallback here
@@ -180,7 +180,7 @@ diff --git a/netwerk/protocol/http/nsHttpHandler.cpp b/netwerk/protocol/http/nsH
      const nsCString& aLanguageOverride) {
    nsresult rv;
  
-@@ -782,14 +786,21 @@ nsresult nsHttpHandler::AddStandardRequestHeaders(
+@@ -767,14 +771,21 @@ nsresult nsHttpHandler::AddStandardRequestHeaders(
  
    rv = request->SetHeader(nsHttp::Accept, accept, false,
                            nsHttpHeaderArray::eVarietyRequestOverride);
@@ -221,7 +221,7 @@ diff --git a/docshell/base/BrowsingContext.cpp b/docshell/base/BrowsingContext.c
  #  include "mozilla/a11y/DocAccessibleParent.h"
  #  include "mozilla/a11y/Platform.h"
  #  include "nsAccessibilityService.h"
-@@ -36,12 +38,13 @@
+@@ -37,12 +39,13 @@
  #include "mozilla/dom/Location.h"
  #include "mozilla/dom/LocationBinding.h"
  #include "mozilla/dom/MediaDevices.h"
@@ -235,7 +235,7 @@ diff --git a/docshell/base/BrowsingContext.cpp b/docshell/base/BrowsingContext.c
  #include "mozilla/dom/SessionStoreChild.h"
  #include "mozilla/dom/SessionStorageManager.h"
  #include "mozilla/dom/StructuredCloneTags.h"
-@@ -59,12 +62,13 @@
+@@ -61,12 +64,13 @@
  #include "mozilla/net/RequestContextService.h"
  #include "mozilla/Assertions.h"
  #include "mozilla/AsyncEventDispatcher.h"
@@ -249,9 +249,9 @@ diff --git a/docshell/base/BrowsingContext.cpp b/docshell/base/BrowsingContext.c
  #include "mozilla/StaticPrefs_fission.h"
  #include "mozilla/StaticPrefs_media.h"
  #include "mozilla/StaticPrefs_page_load.h"
-@@ -3580,12 +3584,34 @@ void BrowsingContext::DidSet(FieldIndex<IDX_AnimationsPlayBackRateMultiplier>,
- void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,
-                              nsCString&& aOldValue) {
+@@ -3640,12 +3644,34 @@ void BrowsingContext::DidSet(FieldIndex<IDX_AnimationsPlayBackRateMultiplier>,
+ void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,
+                              nsCString&& /*aOldValue*/) {
    MOZ_ASSERT(IsTop());
  
    const nsCString& languageOverride = GetLanguageOverride();
@@ -284,6 +284,34 @@ diff --git a/docshell/base/BrowsingContext.cpp b/docshell/base/BrowsingContext.c
    PreOrderWalk([&](BrowsingContext* aBrowsingContext) {
      if (RefPtr<WindowContext> windowContext =
              aBrowsingContext->GetCurrentWindowContext()) {
+@@ -3680,14 +3706,25 @@ void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,
+ // The empty string resets the override; anything else must be a structurally
+ // valid BCP 47 language tag, which is what Intl.getCanonicalLocales accepts.
+ static bool IsValidLanguageOverride(const nsACString& aLanguageOverride) {
+   if (aLanguageOverride.IsEmpty()) {
+     return true;
+   }
+-  intl::Locale locale;
+-  return intl::LocaleParser::TryParse(aLanguageOverride, locale).isOk();
++  // Camoufox: a context's locale may be a language list ("de-DE, de;q=0.9"),
++  // which Accept-Language and navigator.languages report as given
++  // (NavigatorManager::ExpandLanguageOverride). Every entry must be a tag.
++  for (const nsACString& entry : aLanguageOverride.Split(',')) {
++    const int32_t quality = entry.FindChar(';');
++    nsAutoCString tag(quality == kNotFound ? entry : Substring(entry, 0, quality));
++    tag.Trim(" ");
++    intl::Locale locale;
++    if (tag.IsEmpty() || intl::LocaleParser::TryParse(tag, locale).isErr()) {
++      return false;
++    }
++  }
++  return true;
+ }
+ 
+ void BrowsingContext::SetLanguageOverride(const nsACString& aLanguageOverride,
+                                           ErrorResult& aRv) {
+   if (!IsTop()) {
+     aRv.ThrowInvalidModificationError(
 diff --git a/dom/workers/remoteworkers/RemoteWorkerChild.cpp b/dom/workers/remoteworkers/RemoteWorkerChild.cpp
 --- a/dom/workers/remoteworkers/RemoteWorkerChild.cpp
 +++ b/dom/workers/remoteworkers/RemoteWorkerChild.cpp
@@ -302,7 +330,7 @@ diff --git a/dom/workers/remoteworkers/RemoteWorkerChild.cpp b/dom/workers/remot
  #include "mozilla/dom/ServiceWorkerDescriptor.h"
  #include "mozilla/dom/ServiceWorkerInterceptController.h"
  #include "mozilla/dom/ServiceWorkerOp.h"
-@@ -353,12 +355,20 @@ nsresult RemoteWorkerChild::ExecWorkerOnMainThread(
+@@ -357,12 +359,20 @@ nsresult RemoteWorkerChild::ExecWorkerOnMainThread(
    net::CookieJarSettings::Deserialize(aData.cookieJarSettings(),
                                        getter_AddRefs(info.mCookieJarSettings));
    info.mCookieJarSettingsArgs = aData.cookieJarSettings();
@@ -326,7 +354,7 @@ diff --git a/dom/workers/remoteworkers/RemoteWorkerChild.cpp b/dom/workers/remot
 diff --git a/dom/ipc/ContentParent.cpp b/dom/ipc/ContentParent.cpp
 --- a/dom/ipc/ContentParent.cpp
 +++ b/dom/ipc/ContentParent.cpp
-@@ -108,12 +108,13 @@
+@@ -110,12 +110,13 @@
  #include "mozilla/dom/JSActorService.h"
  #include "mozilla/dom/JSProcessActorBinding.h"
  #include "mozilla/dom/LocalStorageCommon.h"
@@ -340,7 +368,7 @@ diff --git a/dom/ipc/ContentParent.cpp b/dom/ipc/ContentParent.cpp
  #include "mozilla/dom/ParentProcessMessageManager.h"
  #include "mozilla/dom/PermissionObserver.h"
  #include "mozilla/dom/PermissionStatusBinding.h"
-@@ -191,12 +192,13 @@
+@@ -196,12 +197,13 @@
  #include "nsAnonymousTemporaryFile.h"
  #include "nsAppRunner.h"
  #include "nsCExternalHandlerService.h"
@@ -431,7 +459,7 @@ diff --git a/dom/ipc/ContentParent.cpp b/dom/ipc/ContentParent.cpp
      (void)cp->SendRegisterStringBundles(std::move(array));
    }
  }
-@@ -2730,13 +2783,13 @@ bool ContentParent::InitInternal(ProcessPriority aInitialPriority) {
+@@ -2752,13 +2805,13 @@ bool ContentParent::InitInternal(ProcessPriority aInitialPriority) {
    MOZ_ASSERT(spellChecker, "No spell checker?");
  
    spellChecker->GetDictionaryList(&xpcomInit.dictionaries());
@@ -446,7 +474,7 @@ diff --git a/dom/ipc/ContentParent.cpp b/dom/ipc/ContentParent.cpp
    L10nRegistry::GetParentProcessFileSourceDescriptors(
        xpcomInit.l10nFileSources());
  
-@@ -2873,15 +2926,17 @@ bool ContentParent::InitInternal(ProcessPriority aInitialPriority) {
+@@ -2895,15 +2948,17 @@ bool ContentParent::InitInternal(ProcessPriority aInitialPriority) {
  
    nsCOMPtr<nsIChromeRegistry> registrySvc = nsChromeRegistry::GetService();
    nsChromeRegistryChrome* chromeRegistry =
@@ -470,7 +498,7 @@ diff --git a/dom/ipc/ContentParent.cpp b/dom/ipc/ContentParent.cpp
 diff --git a/dom/ipc/ContentParent.h b/dom/ipc/ContentParent.h
 --- a/dom/ipc/ContentParent.h
 +++ b/dom/ipc/ContentParent.h
-@@ -293,12 +293,22 @@ class ContentParent final : public PContentParent,
+@@ -305,12 +305,22 @@ class ContentParent final : public PContentParent,
    static void GetAll(nsTArray<ContentParent*>& aArray);
  
    static void GetAllEvenIfDead(nsTArray<ContentParent*>& aArray);
@@ -496,7 +524,7 @@ diff --git a/dom/ipc/ContentParent.h b/dom/ipc/ContentParent.h
 diff --git a/dom/ipc/ContentChild.cpp b/dom/ipc/ContentChild.cpp
 --- a/dom/ipc/ContentChild.cpp
 +++ b/dom/ipc/ContentChild.cpp
-@@ -98,13 +98,16 @@
+@@ -100,13 +100,16 @@
  #include "mozilla/gfx/Logging.h"
  #include "mozilla/gfx/gfxVars.h"
  #include "mozilla/glean/FOGTransportChild.h"
@@ -513,7 +541,7 @@ diff --git a/dom/ipc/ContentChild.cpp b/dom/ipc/ContentChild.cpp
  #include "mozilla/ipc/Endpoint.h"
  #include "mozilla/ipc/FileDescriptorUtils.h"
  #include "mozilla/ipc/GeckoChildProcessHost.h"
-@@ -2476,12 +2479,20 @@ mozilla::ipc::IPCResult ContentChild::RecvFontListShmBlockAdded(
+@@ -2482,12 +2485,20 @@ mozilla::ipc::IPCResult ContentChild::RecvFontListShmBlockAdded(
    return IPC_OK();
  }
  
@@ -550,7 +578,7 @@ diff --git a/chrome/nsChromeRegistryChrome.cpp b/chrome/nsChromeRegistryChrome.c
  
 -  for (const auto& entry : mPackagesHash) {
 -    ChromePackage chromePackage;
--    ChromePackageFromPackageEntry(entry.GetKey(), entry.GetWeak(),
+-    ChromePackageFromPackageEntry(entry.GetKey(), entry.GetRawPtr(),
 -                                  &chromePackage, SKIN);
 -    packages.AppendElement(chromePackage);
 -  }
@@ -562,7 +590,7 @@ diff --git a/chrome/nsChromeRegistryChrome.cpp b/chrome/nsChromeRegistryChrome.c
      nsCOMPtr<nsIIOService> io(do_GetIOService());
      NS_ENSURE_TRUE_VOID(io);
 @@ -261,42 +253,61 @@ void nsChromeRegistryChrome::SendRegisteredChrome(
-     SerializeURI(entry.GetWeak(), overrideURI);
+     SerializeURI(entry.GetRawPtr(), overrideURI);
  
      overrides.AppendElement(
          OverrideMapping{std::move(chromeURI), std::move(overrideURI)});
@@ -578,7 +606,7 @@ diff --git a/chrome/nsChromeRegistryChrome.cpp b/chrome/nsChromeRegistryChrome.c
 +    nsTArray<ChromePackage> packages;
 +    for (const auto& entry : mPackagesHash) {
 +      ChromePackage chromePackage;
-+      ChromePackageFromPackageEntry(entry.GetKey(), entry.GetWeak(),
++      ChromePackageFromPackageEntry(entry.GetKey(), entry.GetRawPtr(),
 +                                    &chromePackage, SKIN, appLocales[0]);
 +      packages.AppendElement(chromePackage);
 +    }
@@ -654,7 +682,7 @@ diff --git a/chrome/nsChromeRegistryChrome.h b/chrome/nsChromeRegistryChrome.h
 diff --git a/dom/base/nsContentUtils.cpp b/dom/base/nsContentUtils.cpp
 --- a/dom/base/nsContentUtils.cpp
 +++ b/dom/base/nsContentUtils.cpp
-@@ -5766,12 +5766,19 @@ void nsContentUtils::AsyncPrecreateStringBundles() {
+@@ -5800,12 +5800,19 @@ void nsContentUtils::AsyncPrecreateStringBundles() {
                                 }),
          EventQueuePriority::Idle);
      (void)NS_WARN_IF(NS_FAILED(rv));
@@ -677,7 +705,7 @@ diff --git a/dom/base/nsContentUtils.cpp b/dom/base/nsContentUtils.cpp
 diff --git a/dom/base/nsContentUtils.h b/dom/base/nsContentUtils.h
 --- a/dom/base/nsContentUtils.h
 +++ b/dom/base/nsContentUtils.h
-@@ -3551,12 +3551,16 @@ class nsContentUtils {
+@@ -3570,12 +3570,16 @@ class nsContentUtils {
     * @param aMsg  The message to check
     */
    static bool IsMessageCriticalInputEvent(const IPC::Message& aMsg);

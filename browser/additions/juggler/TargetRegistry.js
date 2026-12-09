@@ -824,6 +824,13 @@ export class PageTarget {
     this.updateForcedColorsOverride(browsingContext);
     this.updateForceOffline(browsingContext);
     this.updateCacheDisabled(browsingContext);
+    this.updateLocale(browsingContext);
+  }
+
+  updateLocale(browsingContext = undefined) {
+    // Firefox 162 lets only the parent set a top browsing context's
+    // languageOverride; the page's docShell takes the locale itself (main.js).
+    (browsingContext || this._linkedBrowser.browsingContext).languageOverride = this._browserContext.crossProcessCookie.settings.locale || '';
   }
 
   updateForceOffline(browsingContext = undefined) {
@@ -1707,6 +1714,10 @@ class BrowserContext {
   async applySetting(name, value) {
     this.crossProcessCookie.settings[name] = value;
     this._updateCrossProcessCookie();
+    if (name === 'locale') {
+      for (const page of this.pages)
+        page.updateLocale();
+    }
     await Promise.all(Array.from(this.pages).map(page => page.applyContextSetting(name, value)));
   }
 
