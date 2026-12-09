@@ -75,7 +75,8 @@ def test_another_machine_draws_its_own_values_from_the_salt():
     assert config['navigator.oscpu'] == 'Intel Mac OS X 10.15'
     assert config['navigator.appVersion'] == '5.0 (Macintosh)'
     assert config['fonts'] != identity['config']['fonts']
-    assert 'Apple' in config['webGl:vendor'] or 'Intel' in config['webGl:vendor'] or 'AMD' in config['webGl:vendor']
+    # A Mac with an AMD GPU reports Firefox's 'ATI Technologies Inc.'.
+    assert config['webGl:vendor'].split()[0] in ('Apple', 'Intel', 'AMD', 'ATI')
 
 
 def test_a_named_gpu_brings_its_own_tables():
