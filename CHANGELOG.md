@@ -4,6 +4,52 @@ One entry per browser release, newest first. Each entry says what was fixed and 
 the release was checked against the one before it (docs/RELEASING.md). The release
 notes on GitHub are made from the entry.
 
+## 162.0-beta.50 (unreleased)
+
+Firefox 162.0, upstream daijro/camoufox through `ab13759` and open pull requests up to #1185.
+
+### Fixed
+- **Firefox 162.0.** The patch stack applies to clean 162.0 sources, 82/82 with no
+  fuzz (`make verify-patches`). Nine patches were regenerated: Firefox 162 counts a
+  worker's evaluating scripts itself (the Playwright ScriptLoader hunks are gone), a
+  content mouse event also answers the parent's new `ReplyMouseEvent`, and
+  `nsBaseHashtable::GetWeak()` is `GetRawPtr()`. PGO profiles are pinned to 162.0.
+- **A context's locale on Firefox 162.** 162 lets only the parent set a browsing
+  context's `languageOverride`, and only to one language tag. Juggler set it from the
+  content process and swallowed the error, so every context would have reported the
+  launch's `navigator.languages` and Accept-Language. The parent sets it now, and a
+  language list is accepted when every entry is a tag. `context-locale-follows` covers it.
+- **WebAuthn client capabilities follow the presented OS** (daijro/camoufox#1180). A
+  Windows identity on Linux read four `getClientCapabilities()` keys as false. The fork
+  also answers them true for an Android identity, as Firefox for Android does.
+- **A canvas-sourced VideoFrame is protected like getImageData()** (daijro/camoufox#1179).
+- **`decodingInfo()` agrees with `canPlayType()`** for spoofed codecs (daijro/camoufox#1185).
+- **The window reports a launch-wide `navigator.userAgent`** set without a context value
+  (daijro/camoufox#1182).
+- **A direct `FontFace` `local()` load respects a context's font list**
+  (daijro/camoufox#1178, adapted: the fork's existing check takes the context from the
+  font set's document).
+- **Closing a context while its page opens no longer wedges `new_page()` everywhere**
+  (daijro/camoufox#1176).
+- Juggler: Playwright 1.65's `legacyInterceptor` download option is accepted (#1171);
+  traces carry frame snapshots on pages with adopted style sheets (#1177); locators
+  pierce closed shadow roots under `forceScopeAccess` (#1181); `route_web_socket()`
+  fails loudly under world isolation instead of silently not routing (#1183).
+- CI: the native gate fails on a skip outside its allowlist (#1184). `patchstack.py
+  verify` replays CRLF and Latin-1 patches correctly.
+
+### Not taken from upstream
+- daijro/camoufox#1174 makes an HTTP/2 `RST_STREAM(NO_ERROR)` after headers end the
+  response as Chromium does. Stock Firefox fails it, so a server can tell the two
+  apart; it needs a decision first.
+- The camoucore launcher move and its follow-ups, as before. #1164's Windows import
+  library backport is in Firefox 160 and later.
+
+### Not done yet
+- Remote Settings dumps and the contentaccessible manifest are still 161.0.1's.
+- The CPU reference (`cpu-probe/results`) is 161.0's.
+- The regression check against beta.49 (docs/RELEASING.md step 4).
+
 ## 161.0.1-beta.49 (2026-12-08)
 
 Firefox 161.0.1, upstream daijro/camoufox through `c7bc213`.
