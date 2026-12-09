@@ -23,6 +23,11 @@ Firefox 162.0, upstream daijro/camoufox through `ab13759` and open pull requests
   content process and swallowed the error, so every context would have reported the
   launch's `navigator.languages` and Accept-Language. The parent sets it now, and a
   language list is accepted when every entry is a tag. `context-locale-follows` covers it.
+- **No container label in the URL bar on Firefox 162.** 162 moved containers into a
+  Rust store, so juggler could no longer mark its containers non-public, and every
+  Playwright context showed "JUGGLER <id>" beside the address. Contexts are policy
+  containers now, the one kind Firefox creates non-public. `visible-automation-cues`
+  caught it and covers it.
 - **WebAuthn client capabilities follow the presented OS** (daijro/camoufox#1180). A
   Windows identity on Linux read four `getClientCapabilities()` keys as false. The fork
   also answers them true for an Android identity, as Firefox for Android does.
