@@ -13,7 +13,8 @@ Firefox 162.0, upstream daijro/camoufox through `ab13759` and open pull requests
   fuzz (`make verify-patches`). Nine patches were regenerated: Firefox 162 counts a
   worker's evaluating scripts itself (the Playwright ScriptLoader hunks are gone), a
   content mouse event also answers the parent's new `ReplyMouseEvent`, and
-  `nsBaseHashtable::GetWeak()` is `GetRawPtr()`. PGO profiles are pinned to 162.0.
+  `nsBaseHashtable::GetWeak()` is `GetRawPtr()`. PGO profiles and the contentaccessible
+  manifest (regenerated from stock 162.0) are pinned to 162.0.
 - **A context's locale on Firefox 162.** 162 lets only the parent set a browsing
   context's `languageOverride`, and only to one language tag. Juggler set it from the
   content process and swallowed the error, so every context would have reported the
@@ -46,7 +47,7 @@ Firefox 162.0, upstream daijro/camoufox through `ab13759` and open pull requests
   library backport is in Firefox 160 and later.
 
 ### Not done yet
-- Remote Settings dumps and the contentaccessible manifest are still 161.0.1's.
+- Remote Settings dumps are still 161.0.1's.
 - The CPU reference (`cpu-probe/results`) is 161.0's.
 - The regression check against beta.49 (docs/RELEASING.md step 4).
 
