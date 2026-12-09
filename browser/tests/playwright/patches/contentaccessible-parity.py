@@ -73,9 +73,11 @@ UNREACHABLE_DIFFERENCES = {
 
 # Loaded from a page and asserted against stock Firefox 152.0.4. Each entry is
 # (url, must_load). Regenerate by running the same probe against a stock build.
+# Firefox 162 no longer flags chrome://global/content/ contentaccessible
+# (toolkit/content/jar.mn), so no page loads its files.
 LIVE_PROBES = [
-    ("chrome://global/content/aboutSupport.js", True),
-    ("chrome://global/content/crashes.js", True),
+    ("chrome://global/content/aboutSupport.js", False),
+    ("chrome://global/content/crashes.js", False),
     ("chrome://browser/content/browser-init.js", True),
     ("chrome://browser/content/browser-development-helpers.js", False),
     ("chrome://browser/content/does-not-exist-control.js", False),

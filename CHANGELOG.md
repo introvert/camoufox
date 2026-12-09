@@ -18,6 +18,8 @@ Firefox 162.0, upstream daijro/camoufox through `ab13759` and open pull requests
   are 161.0.1's, which are also what 162.0 selects: on 2026-12-09 the server had no
   record filtered to 162, and the newest lists apply from 161.0a1 on. macOS builds use
   the 27.2 SDK, the oldest Firefox 162 accepts (Mozilla's `macosx64-sdk-27.2` toolchain).
+  Stock 162 no longer lets a page load `chrome://global/content/` files, and
+  `contentaccessible-parity` expects that now.
 - **A context's locale on Firefox 162.** 162 lets only the parent set a browsing
   context's `languageOverride`, and only to one language tag. Juggler set it from the
   content process and swallowed the error, so every context would have reported the
