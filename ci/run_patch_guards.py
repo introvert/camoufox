@@ -105,6 +105,7 @@ GROUPS: Dict[str, Tuple[str, ...]] = {
         "promise-evaluate",
         "proxy-auth-isolation",
         "pointer-lock-offscreen",
+        "route-web-socket-isolated",
         "screenshot-canvas-release",
         "socks5-proxy-auth",
         "tab-switch-budget",
