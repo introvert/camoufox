@@ -31,7 +31,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from helpers import resolve_binary  # noqa: E402
 
-CAMOUFOX = files("camoucore.camoufox")
+CAMOUFOX = files("camoufox")
 
 # Families a generic (monospace/serif) can resolve to on a stock host. They
 # stay in the context's list so the baselines measure what they measured

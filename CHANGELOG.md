@@ -23,6 +23,12 @@ Firefox 162.0, upstream daijro/camoufox through `ab13759` and open pull requests
   content process and swallowed the error, so every context would have reported the
   launch's `navigator.languages` and Accept-Language. The parent sets it now, and a
   language list is accepted when every entry is a tag. `context-locale-follows` covers it.
+- **The audio guards compare with stock Firefox of the same release.** Firefox 162
+  computes decibels to gain with `expf` instead of `powf`, which moves every Web Audio
+  graph with a compressor, so the values recorded on 152-161 no longer describe stock.
+  `audio-matches-stock` renders its probe in stock 162 on the same host, and
+  `cpu-vendor-estimates` reports a key stock 162 moved as unverified for the other
+  architecture until that is recorded again.
 - **No container label in the URL bar on Firefox 162.** 162 moved containers into a
   Rust store, so juggler could no longer mark its containers non-public, and every
   Playwright context showed "JUGGLER <id>" beside the address. Contexts are policy
@@ -56,7 +62,8 @@ Firefox 162.0, upstream daijro/camoufox through `ab13759` and open pull requests
 
 ### Not done yet
 - A fresh `remote_settings.py pin` (same selection, newer list contents).
-- The CPU reference (`cpu-probe/results`) is 161.0's.
+- The ARM64 CPU reference (`cpu-probe/results`) is 159.0's: canvas keys since 160 and
+  Web Audio since 162 go unverified for an ARM64 identity on x86-64.
 - The regression check against beta.49 (docs/RELEASING.md step 4).
 
 ## 161.0.1-beta.49 (2026-12-08)
