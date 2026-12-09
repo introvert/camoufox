@@ -61,6 +61,7 @@ GROUPS: Dict[str, Tuple[str, ...]] = {
         "native-line-break",
         "navigation-preconnect-proxied",
         "navigator-config-keys",
+        "navigator-user-agent-global-config",
         "offscreen-webgl2-follows-canvas",
         "pdf-viewer-enabled",
         "spoofed-voice-speaks",
