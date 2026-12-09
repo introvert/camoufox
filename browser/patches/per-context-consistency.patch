@@ -284,7 +284,7 @@ diff --git a/docshell/base/BrowsingContext.cpp b/docshell/base/BrowsingContext.c
    PreOrderWalk([&](BrowsingContext* aBrowsingContext) {
      if (RefPtr<WindowContext> windowContext =
              aBrowsingContext->GetCurrentWindowContext()) {
-@@ -3680,14 +3706,25 @@ void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,
+@@ -3680,14 +3706,28 @@ void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,
  // The empty string resets the override; anything else must be a structurally
  // valid BCP 47 language tag, which is what Intl.getCanonicalLocales accepts.
  static bool IsValidLanguageOverride(const nsACString& aLanguageOverride) {
@@ -297,8 +297,11 @@ diff --git a/docshell/base/BrowsingContext.cpp b/docshell/base/BrowsingContext.c
 +  // which Accept-Language and navigator.languages report as given
 +  // (NavigatorManager::ExpandLanguageOverride). Every entry must be a tag.
 +  for (const nsACString& entry : aLanguageOverride.Split(',')) {
-+    const int32_t quality = entry.FindChar(';');
-+    nsAutoCString tag(quality == kNotFound ? entry : Substring(entry, 0, quality));
++    nsAutoCString tag(entry);
++    const int32_t quality = tag.FindChar(';');
++    if (quality != kNotFound) {
++      tag.Truncate(quality);
++    }
 +    tag.Trim(" ");
 +    intl::Locale locale;
 +    if (tag.IsEmpty() || intl::LocaleParser::TryParse(tag, locale).isErr()) {
