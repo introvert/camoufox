@@ -944,6 +944,20 @@ rules:
       needs. A real proxy handles CONNECT, as every https:// site needs it to.
       Those tests are skiplisted rather than passed by changing the browser.
 
+  - id: network-errors-are-firefoxs
+    title: The network stack fails where stock Firefox fails, not where Chromium does not
+    check: manual
+    evidence:
+      - "daijro/camoufox#1174 (not taken, 2026-12-09): end an HTTP/2 stream reset with NO_ERROR after the response headers as an empty response, as Chromium does, so a load balancer's redirect after a large POST is followed"
+      - "stock Firefox 162 fails that stream with NS_ERROR_NET_INTERRUPT (netwerk/protocol/http/Http2Session.cpp, WriteSegmentsAgain)"
+    rationale: >-
+      Every identity Camoufox draws is Firefox, and a server that resets a
+      stream after the headers sees whether the client followed the redirect
+      or reported the interruption. Following it answers as Chromium does,
+      which a server can use to tell Camoufox from the Firefox it claims, and
+      the difference would hold for every request, not only on the one site
+      that needed it. A site that breaks stock Firefox breaks Camoufox too.
+
   - id: no-enterprise-policies
     title: Camoufox ships no policies.json; what a policy did lives in camoufox.cfg or the bundled uBO
     check: manual   # browser/tests/playwright/patches/enterprise-policies.py

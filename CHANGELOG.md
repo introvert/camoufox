@@ -44,8 +44,8 @@ Firefox 162.0, upstream daijro/camoufox through `ab13759` and open pull requests
 
 ### Not taken from upstream
 - daijro/camoufox#1174 makes an HTTP/2 `RST_STREAM(NO_ERROR)` after headers end the
-  response as Chromium does. Stock Firefox fails it, so a server can tell the two
-  apart; it needs a decision first.
+  response as Chromium does. Stock Firefox fails it, so a server could tell Camoufox
+  from the Firefox it claims (`network-errors-are-firefoxs` in ci/tribal-rules.yml).
 - The camoucore launcher move and its follow-ups, as before. #1164's Windows import
   library backport is in Firefox 160 and later.
 
