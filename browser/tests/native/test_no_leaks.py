@@ -220,12 +220,13 @@ async def test_no_stale_x11_artifacts_after_virtual_display(leak_check):
     """
     if os.environ.get("CI_SKIP_VIRTUAL_DISPLAY"):
         pytest.skip("virtual display tests disabled for this run")
+    from camoufox.exceptions import VirtualDisplayError
     from camoufox.virtdisplay import VirtualDisplay
 
     try:
         display = VirtualDisplay()
         number = display.get()
-    except Exception as exc:  # noqa: BLE001
+    except VirtualDisplayError as exc:
         pytest.skip(f"Xvfb unavailable: {exc}")
 
     assert number.startswith(":")
@@ -249,6 +250,7 @@ async def test_many_virtual_displays_are_unique_and_all_release(psutil_mod):
     at once. This is the cheap version of that race: claim a batch, assert they
     are distinct, release them, assert nothing is left.
     """
+    from camoufox.exceptions import VirtualDisplayError
     from camoufox.virtdisplay import VirtualDisplay
 
     displays = []
@@ -256,10 +258,16 @@ async def test_many_virtual_displays_are_unique_and_all_release(psutil_mod):
         for _ in range(8):
             display = VirtualDisplay()
             displays.append((display, display.get()))
-    except Exception as exc:  # noqa: BLE001
+    except VirtualDisplayError as exc:
         for display, _ in displays:
             display.kill()
         pytest.skip(f"Xvfb unavailable: {exc}")
+    except BaseException:
+        # A failure other than the display's own must still release the
+        # displays already claimed, then fail -- not leak them into a skip.
+        for display, _ in displays:
+            display.kill()
+        raise
 
     numbers = [n for _, n in displays]
     assert len(set(numbers)) == len(numbers), f"duplicate display numbers handed out: {numbers}"
@@ -286,12 +294,13 @@ async def test_cleanup_runs_even_when_xvfb_already_died(psutil_mod):
     """
     if os.environ.get("CI_SKIP_VIRTUAL_DISPLAY"):
         pytest.skip("virtual display tests disabled for this run")
+    from camoufox.exceptions import VirtualDisplayError
     from camoufox.virtdisplay import VirtualDisplay
 
     try:
         display = VirtualDisplay()
         number = display.get().lstrip(":")
-    except Exception as exc:  # noqa: BLE001
+    except VirtualDisplayError as exc:
         pytest.skip(f"Xvfb unavailable: {exc}")
 
     # Kill it out from under the object, the way a crash or the OOM killer does.

@@ -39,7 +39,7 @@ be listed there.
 | `force-default-pointer.patch` | `navigator.maxTouchPoints`, `mobile` (switches both pointer sets to Android's coarse, non-hovering touchscreen) |
 | `geolocation-spoofing.patch` | `geolocation:*` |
 | `locale-spoofing.patch` | `locale:*`, `navigator.language` |
-| `media-codec-spoofing.patch` | `media:spoof_codecs` (bypasses `PDMFactory::Supports()` in `MP4Decoder`/`MatroskaDecoder` so `canPlayType()`/`isTypeSupported()` don't leak system codec libraries, and answers `decodingInfo()` to match) |
+| `media-codec-spoofing.patch` | `media:spoof_codecs` (bypasses the system decoder check in `MP4Decoder`/`MatroskaDecoder` so `canPlayType()`/`isTypeSupported()` don't leak system codec libraries, and stands in with software decoding support in `PDMFactorySupport` and `PDMFactory::StrictSupportsAsync`, only where no real decoder answered, so `decodingInfo()` agrees) |
 | `media-device-spoofing.patch` | `mediaDevices:*` |
 | `mobile-meta-viewport.patch` | `mobile`, `mobile:zoom` (honours `<meta name="viewport">` in mobile mode, or in RDM for an Android `isMobile` context; zooming is on for a phone unless `mobile:zoom` is false) |
 | `navigator-config-keys.patch` | `navigator.appCodeName`, `appName`, `product`, `productSub`, `vendor`, `buildID`, `cookieEnabled`, `onLine` (window, and workers where they expose them) |
@@ -55,6 +55,7 @@ be listed there.
 | `touchscreen-fingerprint-spoofing.patch` | `navigator.maxTouchPoints`, `mobile` (Android's legacy touch APIs and 5 touch points; a Playwright `hasTouch` context also reports 5 unless a count is set) |
 | `virtual-display-claimed-screen.patch` | `screen.width`, `screen.height`, `screen.avail*` (the X screen reports the claimed screen when it is smaller) |
 | `voice-spoofing.patch` | `voices`, `voices:speechd`, `voices:pool`, `voices:pool:speechd` (the voices a context's own list may name), `voices:blockIfNotDefined` |
+| `webauthn-client-capabilities.patch` | the presenting context's OS via `NavigatorManager::GetSpoofedOS()` (no config key) |
 | `webgl-spoofing.patch` | `webGl:*`, `webGl2:*` |
 | `webrtc-ip-spoofing.patch` | `webrtc:ipv4`, `webrtc:ipv6`, `navigator.platform` |
 | `window-orientation.patch` | `mobile` (builds `window.orientation` / `onorientationchange` everywhere and exposes them for a phone: mobile mode or an Android `isMobile` context; `screen.mozOrientation` follows the same orientation override) |
@@ -76,7 +77,7 @@ already set up, and do not add the include or `LOCAL_INCLUDES` themselves:
 | `touchscreen-fingerprint-spoofing.patch` | `navigator-spoofing.patch` for `MaskConfig.hpp` in `dom/base/Navigator.cpp` |
 | `font-list-spoofing.patch` | `anti-font-fingerprinting.patch` for `gfxFontGroup::mUserContextId`; `font-hijacker.patch` for `gfxPlatformFontList::MaskedFontListBlocks`, which it extends with the context's own list |
 | `timezone-spoofing.patch`, `webrtc-ip-spoofing.patch` | `audio-fingerprint-manager.patch` for `RoverfoxStorageManager.h` in `dom/base/nsGlobalWindowInner.cpp` |
-| `font-system-fonts-css2.patch`, `system-ui-font-spoofing.patch`, `webrtc-ip-spoofing.patch`, `zz-stock-cost-parity.patch` | `navigator-spoofing.patch` for `NavigatorManager::GetSpoofedOS()` |
+| `font-system-fonts-css2.patch`, `system-ui-font-spoofing.patch`, `webauthn-client-capabilities.patch`, `webrtc-ip-spoofing.patch`, `zz-stock-cost-parity.patch` | `navigator-spoofing.patch` for `NavigatorManager::GetSpoofedOS()` |
 | `per-context-consistency.patch` | `navigator-spoofing.patch` for `NavigatorManager` and its includes in `dom/base/Navigator.cpp` and `dom/workers/WorkerNavigator.cpp` |
 | `webgl-spoofing.patch` | `zz-stock-cost-parity.patch` for `RoverfoxStorageManager::Generation()`, which keys its parsed per-context tables (it compiles only with the whole stack) |
 | `per-context-http-user-agent.patch` | `navigator-spoofing.patch` for `NavigatorManager::GetUserAgent()` (exported as `mozilla/dom/NavigatorManager.h`); `cross-process-storage.patch` for reading the context's value in the parent and worker processes |

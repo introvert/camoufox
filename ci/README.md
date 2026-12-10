@@ -124,7 +124,12 @@ world, so anything the page itself does never reaches it. In the sync API no
 timeout can stop such a hang cleanly. Those modules are listed in
 `ISOLATION_HANGS` in `ci/run_playwright.py` and run directly in the main world,
 counted as fallbacks. The `route_web_socket` gap is real for users too:
-[#775](https://github.com/daijro/camoufox/issues/775).
+[#775](https://github.com/daijro/camoufox/issues/775). Interim: under isolation
+`route_web_socket()` now raises a clear protocol error instead of silently
+doing nothing (guard `route-web-socket-isolated`); the upstream tests above
+still belong in `ISOLATION_HANGS`, because they assert working routing and so
+still need the main world to pass. Full isolation-compatible interception
+remains future work under [#775](https://github.com/daijro/camoufox/issues/775).
 
 ### The skiplist
 
@@ -156,6 +161,20 @@ authority on what fails; a local run is a hypothesis.
 | Memory growth | One mechanism (iframes, canvas readback, WebGL contexts, workers, script compilation, font measurement) driven N and 4N times grows by a bounded amount (`test_memory_growth.py`, the `growth` job) |
 | Settled decisions | Every mechanically checkable rule in [`ci/tribal-rules.yml`](tribal-rules.yml) (`test_tribal_rules.py`) |
 | GPU display | `headless="virtual-gpu"` renders on the card `CAMOUFOX_GPU` names, the identity claims that card, and the Xorg server exits with the browser (`test_gpu_display.py`). No runner has a GPU, so the `gpu` subset is run by hand and is not part of `all` |
+
+A skip is not a pass. `ci.run_native` reads the reason each skipped test
+carried out of junit (`ci._pytest.parse_junit_skip_reasons`) and fails its
+gate unless that reason is in the allowlist in `ci/run_native.py`
+(`ALLOWED_SKIP_REASONS`): there is no separate driver to kill, no such
+process in this build's tree, growth stayed under the memory noise floor, no
+cached sandbox in this version of FrameTree.js (the rules subset's one
+legitimate skip), or the run itself disabled the virtual display tests
+(`CI_SKIP_VIRTUAL_DISPLAY`). Everything else fails — in particular a missing
+Xvfb — so a runner that lacks a prerequisite cannot go green having tested
+nothing, and a new skip site fails the gate until its reason is allowed
+deliberately. The virtual display tests in `test_no_leaks.py` skip only on
+`VirtualDisplayError`; any other error in the display code fails the test
+itself.
 
 ## Stealth grade
 

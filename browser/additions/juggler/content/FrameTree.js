@@ -11,6 +11,11 @@ const {Helper} = ChromeUtils.importESModule('resource://gre/modules/juggler/Help
 
 const helper = new Helper();
 
+// Sandboxes that already carry the adoptedStyleSheets accessor installed by
+// _createIsolatedContext(). Only the cached master sandbox can be offered
+// twice; every other sandbox is created fresh per call.
+const adoptedStyleSheetsWaiverInstalled = new WeakSet();
+
 // Camoufox: Playwright's InitScript constructor wraps every body it is given:
 //
 //   (() => {
@@ -597,7 +602,8 @@ class Frame {
       return world;
     }
     let sandbox;
-    if (useMaster && ChromeUtils.camouGetBool('forceScopeAccess', false)) {
+    const forceScopeAccess = ChromeUtils.camouGetBool('forceScopeAccess', false);
+    if (useMaster && forceScopeAccess) {
       sandbox = this._getMasterSandbox();
     } else {
       const principal = [this.domWindow()]; // extended principal
@@ -643,6 +649,112 @@ class Frame {
         writable: true,
         enumerable: false,
       });
+    }
+    // Camoufox: make `adoptedStyleSheets` iterable in this world (#101).
+    //
+    // The property is an ObservableArray: a proxy living in the page's
+    // compartment. Through an Xray wrapper it presents as a plain,
+    // non-iterable object, so Playwright's snapshotter -- an init script in
+    // the default world, whose `for (const sheet of
+    // documentOrShadowRoot.adoptedStyleSheets)` throws on every frame --
+    // produces no frame snapshots at all. FrozenArray attributes do not have
+    // this problem (Xray answers them with a caller-realm copy), but an
+    // ObservableArray must stay live, so it cannot be copied.
+    //
+    // Redefining the accessor on the sandbox-side Document and ShadowRoot
+    // prototypes lands on those Xray wrappers' expando objects: the sandbox's
+    // view of the property only, never the page's own prototypes, which page
+    // script reads exactly as stock. The getter hands back the Xray-waived
+    // array -- the live proxy itself, so reads and writes through it keep
+    // their meaning -- and the setter forwards to the stock one. Every other
+    // property in this world keeps its Xray view, expandos included.
+    if (!adoptedStyleSheetsWaiverInstalled.has(sandbox)) {
+      adoptedStyleSheetsWaiverInstalled.add(sandbox);
+      Cu.exportFunction(
+        target => Cu.waiveXrays(target).adoptedStyleSheets,
+        sandbox,
+        { defineAs: '__camoufoxWaivedAdoptedStyleSheets' },
+      );
+      Cu.evalInSandbox(`
+        (() => {
+          const waive = globalThis.__camoufoxWaivedAdoptedStyleSheets;
+          delete globalThis.__camoufoxWaivedAdoptedStyleSheets;
+          for (const prototype of [Document.prototype, ShadowRoot.prototype]) {
+            const stock = Object.getOwnPropertyDescriptor(prototype, 'adoptedStyleSheets');
+            if (!stock?.get)
+              continue;
+            Object.defineProperty(prototype, 'adoptedStyleSheets', {
+              get() { return waive(this); },
+              set(value) { stock.set?.call(this, value); },
+              configurable: stock.configurable,
+              enumerable: stock.enumerable,
+            });
+          }
+        })();
+      `, sandbox);
+    }
+    // Camoufox: let Playwright's selector engine pierce closed shadow roots
+    // in named worlds when `forceScopeAccess` is on (#1030).
+    //
+    // Locators run the injected selector engine in a named (utility) world,
+    // which is created here without `useMaster`, so it has no privileged
+    // principal. The engine pierces via the spec `.shadowRoot` accessor,
+    // which upstream returns null for a closed root, so a locator inside one
+    // matched nothing even though evaluate() in the master sandbox could
+    // read `shadowRootUnl`.
+    //
+    // Redefining the accessor on the sandbox-side `Element.prototype` lands
+    // on that Xray wrapper's expando: this world's view of the property only,
+    // never the page's own prototype, which page script reads exactly as
+    // stock. The default world is deliberately excluded -- evaluate()'s spec
+    // `.shadowRoot` must stay null for a closed root.
+    //
+    // The getter cannot simply read `this.shadowRootUnl` through a waived
+    // chrome function: `shadowRootUnl`'s gate
+    // (`Document::IsCallerChromeOrAddon`) reads the subject principal of the
+    // realm the Xray traps enter -- the wrapper's compartment -- so a waived
+    // access dispatched from this page-principal sandbox presents the page
+    // principal and the property stays undefined (as does resolving its
+    // descriptor on the waived prototype chain, where the same gate decides
+    // whether the property exists at all). Nor can this sandbox carry the
+    // system principal instead: the utility world's own injected code must
+    // keep the extended page principal, or operations like the `document`
+    // writes behind `set_content` throw "The operation is insecure".
+    //
+    // So the exported getter calls the native `shadowRootUnl` getter
+    // directly. That getter is extracted in the master sandbox -- the
+    // system-realm sandbox where evaluate() reads the property -- and a
+    // native WebIDL getter carries no home realm, so calling it from chrome
+    // code presents the system principal to the gate. It falls back to the
+    // spec accessor when the privileged getter yields nothing, and the
+    // setter forwards to the stock setter. Named-world sandboxes are
+    // created fresh per call, so the accessor is installed once at creation.
+    if (name && forceScopeAccess) {
+      const shadowRootUnlGetter = Cu.evalInSandbox(
+        "Object.getOwnPropertyDescriptor(Element.prototype, 'shadowRootUnl')?.get",
+        this._getMasterSandbox(),
+      );
+      Cu.exportFunction(
+        target => {
+          const element = Cu.waiveXrays(target);
+          return shadowRootUnlGetter?.call(element) ?? element.shadowRoot;
+        },
+        sandbox,
+        {defineAs: '__camoufoxWaivedShadowRoot'},
+      );
+      Cu.evalInSandbox(`
+        (() => {
+          const waive = globalThis.__camoufoxWaivedShadowRoot;
+          delete globalThis.__camoufoxWaivedShadowRoot;
+          const stock = Object.getOwnPropertyDescriptor(Element.prototype, 'shadowRoot');
+          Object.defineProperty(Element.prototype, 'shadowRoot', {
+            get() { return waive(this); },
+            set(value) { stock?.set?.call(this, value); },
+            configurable: stock?.configurable ?? true,
+            enumerable: stock?.enumerable ?? true,
+          });
+        })();
+      `, sandbox);
     }
     const world = this._runtime.createExecutionContext(this.domWindow(), sandbox, {
       frameId: this.id(),

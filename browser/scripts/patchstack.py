@@ -69,7 +69,7 @@ def sections(patch: str) -> Dict[str, str]:
     unified diffs). The key comes from +++ (--- for a deletion), since a few
     patches carry a stale path in their `diff --git` line.
     """
-    with open(patch, encoding='utf-8', errors='surrogateescape') as f:
+    with open(patch, encoding='utf-8', errors='surrogateescape', newline='') as f:
         lines = f.read().splitlines(keepends=True)
 
     chunks: List[List[str]] = []
@@ -142,7 +142,7 @@ def apply(patch_text: str, root: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         ['patch', '-p1', '--forward', '-l', '--binary', '--no-backup-if-mismatch',
          '-r', '-', '-d', root],
-        input=patch_text, text=True, capture_output=True,
+        input=patch_text, text=True, encoding='utf-8', errors='surrogateescape', capture_output=True,
     )
 
 

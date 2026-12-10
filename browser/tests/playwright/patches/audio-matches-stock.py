@@ -1,11 +1,11 @@
 r"""
 The build renders Web Audio exactly as stock Firefox does on this CPU.
 
-Stock Firefox has one audio fingerprint per CPU architecture. The OS, the
-sound card, the sample rate and the Firefox version do not move it, so a value
-off those two is one no real machine produces (ci/tribal-rules.yml:
-audio-is-not-noised). Camoufox used to noise the render with a seed per
-identity (audio-fingerprint-manager.patch); that patch is gone.
+Stock Firefox has one audio fingerprint per CPU architecture and release. The
+OS, the sound card and the sample rate do not move it, so a value off those is
+one no real machine produces (ci/tribal-rules.yml: audio-is-not-noised).
+Camoufox used to noise the render with a seed per identity
+(audio-fingerprint-manager.patch); that patch is gone.
 
 Released libraries still send that seed: audio:seed in CAMOU_CONFIG at launch,
 and window.setAudioFingerprintSeed() in each NewContext's init script. This
@@ -13,58 +13,33 @@ guard sends both, as they do, and checks that nothing moves the render:
 
   * the fingerprintjs render (sum of samples 4500..5000, and the SHA-256 of the
     whole buffer), the CreepJS AnalyserNode reads (getFloatFrequencyData and
-    getFloatTimeDomainData), a biquad filter and a plain sine all equal the
-    recorded stock values for this host's architecture;
+    getFloatTimeDomainData), a biquad filter and a plain sine all equal what
+    stock Firefox of the pinned release renders on this host (as
+    stock-gpu-parity downloads it, or --stock);
   * in the default context, in a NewContext identity claiming another OS, in a
     context whose init script calls the old per-context setter, and in a
     second launch.
 
-Provenance of EXPECTED: the 2026-10 audio study (audio-study/probe/probe.html,
-the same graphs as PROBE below), 103 runs of stock Firefox 152-158.
-  x86-64: 61 runs on AMD Ryzen 7 9850X3D, EPYC 7763/9V45/9V74, Intel i7-8700B,
-          i9-11900H (Linux, macOS, Windows); the values are those of
-          linux-ff158-default.
-  arm64:  42 runs on Apple M1 (virtual), M4, M5 Ultra, Microsoft Cobalt
-          100/200, Neoverse-N2 (macOS, Linux, Windows); the values are those of
-          mac-m4-ff158-default.
-Every run of an architecture gave the same values, to the bit.
+Stock is rendered on the spot because a release can move it: Firefox 162
+computes decibels to gain with expf instead of powf, which changed the
+compressor's output and with it the fingerprintjs and AnalyserNode values.
 
-What PASS means: every probe in every context and launch equals EXPECTED for
-this architecture. On v158.0-beta.40 (noised) it fails.
+What PASS means: every probe in every context and launch equals stock. On
+v158.0-beta.40 (noised) it fails.
 
-    python browser/tests/playwright/patches/audio-matches-stock.py
+    python browser/tests/playwright/patches/audio-matches-stock.py [--stock FIREFOX]
+
+Off Linux, pass --stock with that release's Firefox; on Linux it is downloaded.
 """
 
-import platform
+import os
 import sys
 from pathlib import Path
 
 import orjson
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from helpers import launch_kwargs  # noqa: E402
-
-EXPECTED = {
-    "x86_64": {
-        "fpjs_sum": 35.749972093850374,
-        "fpjs_sha": "dea0ebd6064236abd66b8f8bf7a3abf2074db125ead84ed42fcfce9466c13be4",
-        "analyser_freq_sha": "7138c4b2b2ef186652377d768e612ff50cf7a85c101d999075ac17214e30c77a",
-        "analyser_time_sha": "5de5da950f528d069a03b1637eba01b46c99d4bbf05dc8b37058437d327b20e7",
-        "biquad_sum": 21012.13081460159,
-        "biquad_sha": "2c227fe59bc7e92e7bca44e22c32ed87cc05f070871a33f3e14bf0cb2e849d08",
-        "sine_sha": "b8c3978e7f5ea1c767066b9e7fda85ad011aa6e4e69de6aa0ca2f117c121102f",
-    },
-    "arm64": {
-        "fpjs_sum": 35.74996626004577,
-        "fpjs_sha": "8e127fb8b39c7e95dec34d0cefe176cd6585ac7fd5f851df6212db23c8a23aa7",
-        "analyser_freq_sha": "8e8c19b492461bb902ad5098e52858f753cabca248ccf90cde5740188d071f2f",
-        "analyser_time_sha": "2c2d59044cae47a80665a49cd50da10bc6eaa0ecb1b37120efc48e0334f83436",
-        "biquad_sum": 21012.13078325092,
-        "biquad_sha": "9fdc1dba7e3a7e10fe22bf1815a533fc69a3dd3ab1190dad8f898d24f3a2f207",
-        "sine_sha": "b8c3978e7f5ea1c767066b9e7fda85ad011aa6e4e69de6aa0ca2f117c121102f",
-    },
-}
-ARCH = {"x86_64": "x86_64", "amd64": "x86_64", "aarch64": "arm64", "arm64": "arm64"}
+from helpers import launch_kwargs, stock_parity  # noqa: E402
 
 # What a released library sends: any non-zero seed noised the old build.
 OLD_SEED = 424242
@@ -180,14 +155,24 @@ def render(context) -> dict:
     return page.evaluate(PROBE)
 
 
+def stock_render() -> dict:
+    """PROBE in stock Firefox of the pinned release, on this host."""
+    stock = stock_parity()
+    binary = stock.stock_firefox("--stock", stock.read_upstream_sh()["version"])
+    page = f"""<!doctype html><script>
+({PROBE})().catch(e => ({{error: String(e)}}))
+  .then(r => fetch('/result', {{method: 'POST', body: JSON.stringify(r)}}));
+</script>"""
+    return stock.probe(binary, dict(os.environ), page.encode())
+
+
 def main() -> int:
     from camoufox.sync_api import Camoufox, NewContext
 
-    arch = ARCH.get(platform.machine().lower())
-    if arch is None:
-        print(f"FAIL: no stock audio values recorded for {platform.machine()}")
+    expected = stock_render()
+    if "error" in expected:
+        print(f"FAIL: the probe failed in stock Firefox: {expected['error']}")
         return 1
-    expected = EXPECTED[arch]
 
     seen = {}
     with Camoufox(from_options=released_library_options()) as browser:
@@ -201,17 +186,17 @@ def main() -> int:
 
     failures = []
     for name, got in seen.items():
-        wrong = {k: got.get(k) for k, v in expected.items() if got.get(k) != v}
+        wrong = {k: got.get(k) for k in expected.keys() | got.keys() if got.get(k) != expected.get(k)}
         print(f"  {name}: fpjs {got.get('fpjs_sum')!r}, buffer {str(got.get('fpjs_sha'))[:12]}"
               f"{'' if not wrong else ', differs in ' + ', '.join(sorted(wrong))}")
         if wrong:
             failures.append(f"{name}: {wrong}")
 
     for failure in failures:
-        print(f"FAIL: {failure} (stock {arch}: {expected})")
+        print(f"FAIL: {failure} (stock: {expected})")
     if failures:
         return 1
-    print(f"PASS: every context and launch renders stock {arch} audio, seed or no seed.")
+    print("PASS: every context and launch renders stock's audio, seed or no seed.")
     return 0
 
 
