@@ -142,7 +142,7 @@ def apply(patch_text: str, root: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         ['patch', '-p1', '--forward', '-l', '--binary', '--no-backup-if-mismatch',
          '-r', '-', '-d', root],
-        input=patch_text, text=True, errors='surrogateescape', capture_output=True,
+        input=patch_text, text=True, encoding='utf-8', errors='surrogateescape', capture_output=True,
     )
 
 

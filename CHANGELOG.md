@@ -25,6 +25,16 @@ Firefox 162.0, upstream daijro/camoufox through `ab13759` and open pull requests
   content process and swallowed the error, so every context would have reported the
   launch's `navigator.languages` and Accept-Language. The parent sets it now, and a
   language list is accepted when every entry is a tag. `context-locale-follows` covers it.
+- **A context's own user agent wins over a launch-wide one in the window.** With
+  `navigator.userAgent` in the launch config and Playwright's `user_agent` on a context,
+  the header carried the context's value and `navigator.userAgent` the launch's. The
+  window now reads the context's first, as the header does.
+  `navigator-user-agent-global-config` covers it.
+- **Workers follow a context's font list and canvas protection.** A `FontFace` with
+  `local()` in a worker saw the host's fonts under `setFontList`, and a canvas
+  `ImageBitmap` posted to a worker gave `VideoFrame.copyTo` the raw pixels. Both now
+  take the worker's own context and decision. `context-font-local-routes` and
+  `video-frame-canvas-protection` cover them.
 - **The audio guards compare with stock Firefox of the same release.** Firefox 162
   computes decibels to gain with `expf` instead of `powf`, which moves every Web Audio
   graph with a compressor, so the values recorded on 152-161 no longer describe stock.

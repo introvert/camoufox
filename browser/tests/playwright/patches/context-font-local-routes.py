@@ -14,8 +14,8 @@ filters. Families that are locally loadable are discovered unmasked first;
 a context then excludes several of them and keeps the rest, generics
 included so the measureText baselines still resolve.
 
-What PASS means: every excluded family is hidden from both routes, and a
-kept family shows on both. Fewer than five locally loadable candidates, or
+What PASS means: every excluded family is hidden from both routes, and from
+local() in a worker of that context, and a kept family shows on all three. Fewer than five locally loadable candidates, or
 fewer than three excluded ones, fails instead of passing: the probe would
 prove nothing about the routes.
 
@@ -62,6 +62,27 @@ PROBE = """async (fonts) => {
 }"""
 
 
+# Page script, because the page creates the worker: local() for each family
+# in a dedicated worker, whose font set has no document.
+WORKER_PAGE = """<script>
+const worker = new Worker(URL.createObjectURL(new Blob([`
+  onmessage = async (e) => {
+    const out = {};
+    for (const [i, f] of e.data.entries()) {
+      try {
+        const face = new FontFace('w' + i, 'local("' + f + '")');
+        await face.load();
+        out[f] = face.status === 'loaded';
+      } catch (err) { out[f] = false; }
+    }
+    postMessage(out);
+  };
+`])));
+worker.onmessage = (e) => { document.documentElement.dataset.local = JSON.stringify(e.data); };
+worker.postMessage(%s);
+</script>"""
+
+
 def candidates() -> list:
     lists = json.loads((CAMOUFOX / "fonts.json").read_text())
     return sorted(set().union(*lists.values()) | GENERIC_FAMILIES)
@@ -106,28 +127,29 @@ async def main() -> int:
             page = await context.new_page()
             await page.goto("about:blank")
             masked = await page.evaluate(PROBE, targets + [control])
+            await page.set_content(WORKER_PAGE % json.dumps(targets + [control]))
+            handle = await page.wait_for_function("() => document.documentElement.dataset.local")
+            in_worker = json.loads(await handle.json_value())
             await context.close()
         finally:
             await browser.close()
 
     failures = []
     for row in masked:
-        font, shown = row["font"], (row["width"], row["local"])
+        font = row["font"]
+        shown = (row["width"], row["local"], in_worker.get(font))
+        detail = f"measureText={row['width']}, local()={row['local']}, worker local()={in_worker.get(font)}"
         if font in targets:
-            if shown != (False, False):
-                failures.append(
-                    f"{font}: excluded by the context list but measureText={row['width']}, "
-                    f"local()={row['local']}")
-        elif shown != (True, True):
-            failures.append(
-                f"{font}: kept by the context list but measureText={row['width']}, "
-                f"local()={row['local']}")
+            if shown != (False, False, False):
+                failures.append(f"{font}: excluded by the context list but {detail}")
+        elif shown != (True, True, True):
+            failures.append(f"{font}: kept by the context list but {detail}")
     for failure in failures:
         print(f"FAIL: {failure}")
     if failures:
         return 1
-    print(f"PASS: {len(targets)} excluded families are hidden from both routes, "
-          f"and {control} shows on both")
+    print(f"PASS: {len(targets)} excluded families are hidden from both routes and in a worker, "
+          f"and {control} shows on all three")
     return 0
 
 

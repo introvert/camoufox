@@ -37,7 +37,9 @@ container, and an i7-12700H on Ubuntu (browser/tests/cpu-probe/README.md).
 The references are 159.0's, and a later release can move a key on every
 architecture. The guard runs the probe in stock Firefox of the pinned release
 on this host (as stock-gpu-parity downloads it, or --stock), and reports a key
-whose value there differs from this host's reference as unverified.
+whose value there differs from this host's reference as unverified. It still
+fails when such a key equals what stock gives on this host: the claimed CPU
+was not computed.
 
 What PASS means: each launch matches its CPU in every value. Without the
 patch a launch naming another CPU gives the host's values and fails. The host
@@ -237,6 +239,11 @@ def main() -> int:
                   + ", ".join(f"{k} {got.get(k)}" for k in stale))
         if wrong:
             failures.append(f"cpu={cpu}: {', '.join(f'{k} {got.get(k)} (stock {expected[k]})' for k in wrong)}")
+        # An unverified key still differs between the architectures, so a launch
+        # that gives this host's own stock value there computed nothing.
+        inert = [k for k in stale if got.get(k) == now.get(k)]
+        if inert:
+            failures.append(f"cpu={cpu}: {', '.join(inert)} computed as on this host, not as on {cpu}")
 
     for failure in failures:
         print(f"FAIL: {failure}")

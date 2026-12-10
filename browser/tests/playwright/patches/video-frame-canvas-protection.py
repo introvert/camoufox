@@ -11,7 +11,8 @@ unprotected canvas through WebCodecs and the two readbacks disagreed
 about the same content. webcodecs-canvas-protection.patch applies the
 same extraction decision to the snapshot surface at construction, for
 HTMLCanvasElement, OffscreenCanvas and ImageBitmap sources, so copyTo
-(and encoding) agree with canvas readback.
+(and encoding) agree with canvas readback. An ImageBitmap posted to a worker
+is decided there as stock decides for an OffscreenCanvas the worker creates.
 
 The probe draws a deterministic per-pixel pattern, then compares
 getImageData and VideoFrame(...).copyTo against the drawn colours for
@@ -99,6 +100,23 @@ PROBE = """<body><script>
   out.bitmap = await copyFrame(() => new VideoFrame(bitmap, {timestamp: 0}));
   bitmap.close();
 
+  // The same bitmap posted to a worker, which has no document to decide by.
+  const worker = new Worker(URL.createObjectURL(new Blob([`
+    const W = ${W}, H = ${H};
+    const drawn = ${drawn};
+    const wrongBGRA = ${wrongBGRA};
+    const differ = ${differ};
+    const copyFrame = ${copyFrame};
+    onmessage = async (e) => postMessage(await copyFrame(() => new VideoFrame(e.data, {timestamp: 0})));
+  `])));
+  const posted = await createImageBitmap(canvas);
+  out.workerBitmap = await new Promise((resolve, reject) => {
+    worker.onmessage = (e) => resolve(e.data);
+    worker.onerror = (e) => reject(new Error(e.message));
+    worker.postMessage(posted, [posted]);
+  });
+  worker.terminate();
+
   document.body.dataset.r = JSON.stringify(out);
 })().catch(e => { document.body.dataset.r = JSON.stringify({error: String(e)}); });
 </script></body>"""
@@ -124,7 +142,7 @@ def main() -> int:
         failures.append(
             f"getImageData is not placeholder-protected (wrong={got['imageData']['wrong']}, "
             f"differ={got['imageData']['differ']}); canvas_noise=True did not take effect")
-    for source in ("canvas", "offscreen", "bitmap"):
+    for source in ("canvas", "offscreen", "bitmap", "workerBitmap"):
         wrong, differ = got[source]["wrong"], got[source]["differ"]
         print(f"{source}: copyTo wrong={wrong}/{CHANNELS}, two reads differ={differ}/{BYTES}")
         if wrong <= MIN_WRONG:

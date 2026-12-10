@@ -8,6 +8,9 @@ instead is a disagreement a page reads in one line (#1170). The window
 getter must fall back to the global config like its siblings
 (appVersion, platform, oscpu) and like the worker getter do.
 
+A context's own user agent (Playwright's user_agent) is sent in the header
+instead, so the window must report that one, not the global value.
+
     python browser/tests/playwright/patches/navigator-user-agent-global-config.py
 """
 
@@ -24,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from helpers import resolve_binary  # noqa: E402
 
 USER_AGENT = "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0"
+CONTEXT_USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0"
 
 PAGE = b"""<!doctype html><meta charset=utf-8><body><script>
 (async () => {
@@ -53,7 +57,7 @@ class _Server(http.server.BaseHTTPRequestHandler):
         self.wfile.write(PAGE)
 
 
-async def probe(binary: Path, url: str) -> Dict[str, Any]:
+async def probe(binary: Path, url: str, user_agent: Optional[str] = None) -> Dict[str, Any]:
     from playwright.async_api import async_playwright
 
     # Only the one global key, and nothing inherited that could also set it.
@@ -64,7 +68,7 @@ async def probe(binary: Path, url: str) -> Dict[str, Any]:
             executable_path=str(binary), headless=True, env=env
         )
         try:
-            page = await browser.new_page()
+            page = await browser.new_page(user_agent=user_agent)
             await page.goto(url)
             result = await page.wait_for_function(
                 "() => document.documentElement.dataset.probe"
@@ -83,25 +87,31 @@ async def main() -> int:
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     try:
         seen = await probe(binary, url)
+        header = _Server.user_agent
+        own = await probe(binary, url, CONTEXT_USER_AGENT)
+        own_header = _Server.user_agent
     finally:
         server.shutdown()
 
     failures: List[str] = []
-    for label, got in (
-        ("window navigator.userAgent", seen["window"]),
-        ("worker navigator.userAgent", seen["worker"]),
-        ("HTTP User-Agent header", _Server.user_agent),
+    for label, got, expected in (
+        ("window navigator.userAgent", seen["window"], USER_AGENT),
+        ("worker navigator.userAgent", seen["worker"], USER_AGENT),
+        ("HTTP User-Agent header", header, USER_AGENT),
+        ("context user_agent: window navigator.userAgent", own["window"], CONTEXT_USER_AGENT),
+        ("context user_agent: HTTP User-Agent header", own_header, CONTEXT_USER_AGENT),
     ):
         print(f"  {label}: {got}")
-        if got != USER_AGENT:
-            failures.append(f"{label} is {got!r}, expected the configured {USER_AGENT!r}")
+        if got != expected:
+            failures.append(f"{label} is {got!r}, expected {expected!r}")
 
     print()
     for failure in failures:
         print(f"FAIL: {failure}")
     if failures:
         return 1
-    print("PASS: window, worker and the HTTP header all carry the global navigator.userAgent.")
+    print("PASS: window, worker and the HTTP header carry the global navigator.userAgent, "
+          "and a context's own user agent where it sets one.")
     return 0
 
 

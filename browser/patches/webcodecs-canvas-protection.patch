@@ -28,7 +28,7 @@ diff --git a/dom/media/webcodecs/VideoFrame.cpp b/dom/media/webcodecs/VideoFrame
  
  extern mozilla::LazyLogModule gWebCodecsLog;
  
-@@ -267,6 +274,140 @@ static Result<RefPtr<layers::Image>, MediaResult> CreateImageFromSourceSurface(
+@@ -267,6 +274,141 @@ static Result<RefPtr<layers::Image>, MediaResult> CreateImageFromSourceSurface(
        new layers::SourceSurfaceImage(bgraSurface.get()));
  }
  
@@ -142,12 +142,13 @@ diff --git a/dom/media/webcodecs/VideoFrame.cpp b/dom/media/webcodecs/VideoFrame
 +  nsIPrincipal* principal = aGlobal->PrincipalOrNull();
 +  nsPIDOMWindowInner* window = aGlobal->GetAsInnerWindow();
 +  Document* doc = window ? window->GetExtantDoc() : nullptr;
-+  if (!doc) {
-+    // No document to decide against (a worker global); CanvasUtils
-+    // decides for OffscreenCanvas sources on worker threads itself.
-+    return CanvasUtils::ImageExtraction::Unrestricted;
-+  }
 +  JSContext* cx = nsContentUtils::GetCurrentJSContext();
++  if (!doc) {
++    // A worker has no document: decide as stock does for an OffscreenCanvas
++    // the worker creates itself, so a bitmap posted to it gains nothing.
++    RefPtr<OffscreenCanvas> canvas = new OffscreenCanvas(aGlobal, 1, 1);
++    return CanvasUtils::ImageExtractionResult(canvas, cx, principal);
++  }
 +  if (!CanvasUtils::IsImageExtractionAllowed(doc, cx, principal)) {
 +    return CanvasUtils::ImageExtraction::Placeholder;
 +  }
@@ -169,7 +170,7 @@ diff --git a/dom/media/webcodecs/VideoFrame.cpp b/dom/media/webcodecs/VideoFrame
  static Result<RefPtr<layers::Image>, MediaResult> CreateImageFromRawData(
      const gfx::IntSize& aSize, int32_t aStride, gfx::SurfaceFormat aFormat,
      const Span<uint8_t>& aBuffer) {
-@@ -1575,6 +1716,23 @@ already_AddRefed<VideoFrame> VideoFrame::Constructor(
+@@ -1575,6 +1717,23 @@ already_AddRefed<VideoFrame> VideoFrame::Constructor(
      return nullptr;
    }
  
@@ -193,7 +194,7 @@ diff --git a/dom/media/webcodecs/VideoFrame.cpp b/dom/media/webcodecs/VideoFrame
    auto imageResult = CreateImageFromSourceSurface(surface);
    if (imageResult.isErr()) {
      auto err = imageResult.unwrapErr();
-@@ -1691,6 +1849,23 @@ already_AddRefed<VideoFrame> VideoFrame::Constructor(
+@@ -1691,6 +1850,23 @@ already_AddRefed<VideoFrame> VideoFrame::Constructor(
      return nullptr;
    }
  
@@ -217,7 +218,7 @@ diff --git a/dom/media/webcodecs/VideoFrame.cpp b/dom/media/webcodecs/VideoFrame
    auto imageResult = CreateImageFromSourceSurface(surface);
    if (imageResult.isErr()) {
      auto err = imageResult.unwrapErr();
-@@ -1747,8 +1922,22 @@ already_AddRefed<VideoFrame> VideoFrame::Constructor(
+@@ -1747,8 +1923,22 @@ already_AddRefed<VideoFrame> VideoFrame::Constructor(
      return nullptr;
    }
  
