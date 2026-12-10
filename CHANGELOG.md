@@ -28,7 +28,7 @@ Firefox 162.0, upstream daijro/camoufox through `ab13759` and open pull requests
 - **A context's own user agent wins over a launch-wide one in the window.** With
   `navigator.userAgent` in the launch config and Playwright's `user_agent` on a context,
   the header carried the context's value and `navigator.userAgent` the launch's. The
-  window now reads the context's first, as the header does.
+  window and its workers now read the context's first, as the header does.
   `navigator-user-agent-global-config` covers it.
 - **Workers follow a context's font list and canvas protection.** A `FontFace` with
   `local()` in a worker saw the host's fonts under `setFontList`, and a canvas

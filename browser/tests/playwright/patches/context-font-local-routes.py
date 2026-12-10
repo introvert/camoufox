@@ -15,7 +15,9 @@ a context then excludes several of them and keeps the rest, generics
 included so the measureText baselines still resolve.
 
 What PASS means: every excluded family is hidden from both routes, and from
-local() in a worker of that context, and a kept family shows on all three. Fewer than five locally loadable candidates, or
+local() in a worker of that context (alone, and after a url() source that
+fails, which the worker tries on the main thread), and a kept family shows on
+all of them. Fewer than five locally loadable candidates, or
 fewer than three excluded ones, fails instead of passing: the probe would
 prove nothing about the routes.
 
@@ -68,17 +70,23 @@ WORKER_PAGE = """<script>
 const worker = new Worker(URL.createObjectURL(new Blob([`
   onmessage = async (e) => {
     const out = {};
-    for (const [i, f] of e.data.entries()) {
+    const loads = async (src) => {
       try {
-        const face = new FontFace('w' + i, 'local("' + f + '")');
+        const face = new FontFace('w', src);
         await face.load();
-        out[f] = face.status === 'loaded';
-      } catch (err) { out[f] = false; }
+        return face.status === 'loaded';
+      } catch (err) { return false; }
+    };
+    for (const f of e.data) {
+      const local = 'local("' + f + '")';
+      out[f] = [await loads(local), await loads('url(http://127.0.0.1:9/missing.woff2), ' + local)];
     }
     postMessage(out);
   };
 `])));
-worker.onmessage = (e) => { document.documentElement.dataset.local = JSON.stringify(e.data); };
+const report = (data) => { document.documentElement.dataset.local = JSON.stringify(data); };
+worker.onmessage = (e) => report(e.data);
+worker.onerror = (e) => report({error: e.message || 'worker failed'});
 worker.postMessage(%s);
 </script>"""
 
@@ -130,6 +138,9 @@ async def main() -> int:
             await page.set_content(WORKER_PAGE % json.dumps(targets + [control]))
             handle = await page.wait_for_function("() => document.documentElement.dataset.local")
             in_worker = json.loads(await handle.json_value())
+            if "error" in in_worker:
+                print(f"FAIL: the worker probe failed: {in_worker['error']}")
+                return 1
             await context.close()
         finally:
             await browser.close()
@@ -137,12 +148,14 @@ async def main() -> int:
     failures = []
     for row in masked:
         font = row["font"]
-        shown = (row["width"], row["local"], in_worker.get(font))
-        detail = f"measureText={row['width']}, local()={row['local']}, worker local()={in_worker.get(font)}"
+        alone, after_url = in_worker.get(font, [None, None])
+        shown = (row["width"], row["local"], alone, after_url)
+        detail = (f"measureText={row['width']}, local()={row['local']}, "
+                  f"worker local()={alone}, worker local() after url()={after_url}")
         if font in targets:
-            if shown != (False, False, False):
+            if shown != (False, False, False, False):
                 failures.append(f"{font}: excluded by the context list but {detail}")
-        elif shown != (True, True, True):
+        elif shown != (True, True, True, True):
             failures.append(f"{font}: kept by the context list but {detail}")
     for failure in failures:
         print(f"FAIL: {failure}")

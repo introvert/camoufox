@@ -282,7 +282,14 @@ export class TargetRegistry {
     if (usesSystemProxy(Services.prefs.getIntPref('network.proxy.type'), systemProxySettings))
       recordProxied('browser');
 
-    // Cleanup containers from previous runs (if any)
+    // Cleanup containers from previous runs (if any). Builds before Firefox
+    // 162 made them public containers.
+    for (const {name, userContextId} of ContextualIdentityService.getPublicIdentities()) {
+      if (!name?.startsWith(IDENTITY_NAME))
+        continue;
+      ContextualIdentityService.remove(userContextId);
+      ContextualIdentityService.closeContainerTabs(userContextId);
+    }
     for (const {policyId, userContextId} of ContextualIdentityService.getPolicyIdentities()) {
       if (!policyId.startsWith(IDENTITY_NAME))
         continue;

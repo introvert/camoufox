@@ -445,16 +445,17 @@ diff --git a/dom/webidl/Window.webidl b/dom/webidl/Window.webidl
 diff --git a/dom/workers/WorkerNavigator.cpp b/dom/workers/WorkerNavigator.cpp
 --- a/dom/workers/WorkerNavigator.cpp
 +++ b/dom/workers/WorkerNavigator.cpp
-@@ -4,6 +4,8 @@
+@@ -4,6 +4,9 @@
  
  #include "mozilla/dom/WorkerNavigator.h"
  #include "MaskConfig.hpp"
++#include "mozilla/dom/BrowsingContext.h"
 +#include "mozilla/dom/NavigatorManager.h"
 +#include "mozilla/dom/WorkerPrivate.h"
  
  #include "ErrorList.h"
  #include "MainThreadUtils.h"
-@@ -169,6 +171,18 @@ void WorkerNavigator::SetLanguages(const nsTArray<nsString>& aLanguages) {
+@@ -169,6 +172,18 @@ void WorkerNavigator::SetLanguages(const nsTArray<nsString>& aLanguages) {
  void WorkerNavigator::GetAppVersion(nsString& aAppVersion,
                                      CallerType aCallerType,
                                      ErrorResult& aRv) const {
@@ -473,7 +474,7 @@ diff --git a/dom/workers/WorkerNavigator.cpp b/dom/workers/WorkerNavigator.cpp
    if (auto value = MaskConfig::GetString("navigator.appVersion"))
      return aAppVersion.Assign(NS_ConvertUTF8toUTF16(value.value()));
    WorkerPrivate* workerPrivate = GetCurrentThreadWorkerPrivate();
-@@ -193,6 +207,18 @@ void WorkerNavigator::GetAppVersion(nsString& aAppVersion,
+@@ -193,6 +208,18 @@ void WorkerNavigator::GetAppVersion(nsString& aAppVersion,
  
  void WorkerNavigator::GetPlatform(nsString& aPlatform, CallerType aCallerType,
                                    ErrorResult& aRv) const {
@@ -492,10 +493,32 @@ diff --git a/dom/workers/WorkerNavigator.cpp b/dom/workers/WorkerNavigator.cpp
    if (auto value = MaskConfig::GetString("navigator.platform"))
      return aPlatform.Assign(NS_ConvertUTF8toUTF16(value.value()));
    WorkerPrivate* workerPrivate = GetCurrentThreadWorkerPrivate();
-@@ -256,6 +282,18 @@ class GetUserAgentRunnable final : public WorkerMainThreadRunnable {
+@@ -240,6 +267,19 @@ class GetUserAgentRunnable final : public WorkerMainThreadRunnable {
+ 
+     nsCOMPtr<nsPIDOMWindowInner> window = workerPrivate->GetWindow();
+ 
++    // Camoufox: the owning context's custom user agent, which its window and
++    // the HTTP header report, else the launch-wide config.
++    if (BrowsingContext* bc = window ? window->GetBrowsingContext() : nullptr) {
++      bc->GetCustomUserAgent(mUA);
++      if (!mUA.IsEmpty()) {
++        return true;
++      }
++    }
++    if (auto value = MaskConfig::GetString("navigator.userAgent")) {
++      mUA.Assign(value.value().c_str());
++      return true;
++    }
++
+     nsresult rv =
+         dom::Navigator::GetUserAgent(window, workerPrivate->GetDocument(),
+                                      Some(mShouldResistFingerprinting), mUA);
+@@ -256,8 +296,18 @@ class GetUserAgentRunnable final : public WorkerMainThreadRunnable {
  void WorkerNavigator::GetUserAgent(nsCString& aUserAgent,
                                     CallerType aCallerType,
                                     ErrorResult& aRv) const {
+-  if (auto value = MaskConfig::GetString("navigator.userAgent"))
+-    return aUserAgent.Assign(value.value().c_str());
 +  // Camoufox: per-context user agent for workers
 +  {
 +    WorkerPrivate* wp = GetCurrentThreadWorkerPrivate();
@@ -508,10 +531,10 @@ diff --git a/dom/workers/WorkerNavigator.cpp b/dom/workers/WorkerNavigator.cpp
 +      }
 +    }
 +  }
-   if (auto value = MaskConfig::GetString("navigator.userAgent"))
-     return aUserAgent.Assign(value.value().c_str());
    WorkerPrivate* workerPrivate = GetCurrentThreadWorkerPrivate();
-@@ -269,6 +307,17 @@ void WorkerNavigator::GetUserAgent(nsCString& aUserAgent,
+   MOZ_ASSERT(workerPrivate);
+ 
+@@ -269,6 +319,17 @@ void WorkerNavigator::GetUserAgent(nsCString& aUserAgent,
  }
  
  uint64_t WorkerNavigator::HardwareConcurrency() const {

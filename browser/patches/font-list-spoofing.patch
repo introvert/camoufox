@@ -342,18 +342,16 @@ diff --git a/gfx/thebes/gfxUserFontSet.cpp b/gfx/thebes/gfxUserFontSet.cpp
  #include "gfxOTSUtils.h"
  #include "gfxPlatform.h"
  #include "gfxPlatformFontList.h"
-@@ -16,7 +17,10 @@
+@@ -16,6 +17,8 @@
  #include "mozilla/ServoStyleSet.h"
  #include "mozilla/StaticPrefs_gfx.h"
  #include "mozilla/dom/FontFaceSetImpl.h"
 +#include "mozilla/dom/FontListManager.h"
 +#include "mozilla/dom/RoverfoxStorageManager.h"
  #include "mozilla/dom/WorkerCommon.h"
-+#include "mozilla/dom/WorkerPrivate.h"
  #include "mozilla/gfx/2D.h"
  #include "mozilla/glean/GfxMetrics.h"
- #include "nsContentUtils.h"
-@@ -489,9 +493,26 @@ void gfxUserFontEntry::DoLoadNextSrc(bool aIsContinue) {
+@@ -489,9 +492,24 @@ void gfxUserFontEntry::DoLoadNextSrc(bool aIsContinue) {
        // Don't look up local fonts if the font whitelist is being used.
        RefPtr<gfxFontEntry> fe;
        if (!pfl->IsFontFamilyWhitelistActive()) {
@@ -361,17 +359,15 @@ diff --git a/gfx/thebes/gfxUserFontSet.cpp b/gfx/thebes/gfxUserFontSet.cpp
 +        // the thread's font-list context, but a direct FontFace load sets
 +        // none, and its local() face then came from the host's families
 +        // while measureText hid them (daijro/camoufox#759). Take the context
-+        // from this font set's document, or a worker's own, for the check
-+        // below.
++        // from this font set's principal, a document's or a worker's, on
++        // whichever thread this source is tried.
 +        FontVisibilityProvider* provider = fontSet->GetFontVisibilityProvider();
 +        uint32_t context = mozilla::dom::FontListManager::GetCurrentContext();
-+        if (context == 0 && provider) {
-+          if (NS_IsMainThread()) {
++        if (context == 0) {
++          if (RefPtr<gfxFontSrcPrincipal> principal =
++                  fontSet->GetStandardFontLoadPrincipal()) {
 +            context = mozilla::dom::RoverfoxStorageManager::UserContextId(
-+                provider->GetDocument());
-+          } else if (auto* worker =
-+                         mozilla::dom::GetCurrentThreadWorkerPrivate()) {
-+            context = worker->GetOriginAttributes().mUserContextId;
++                principal->NodePrincipal());
 +          }
 +        }
 +        mozilla::dom::AutoFontListContext autoFontListCtx(context);

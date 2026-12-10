@@ -28,6 +28,8 @@ What PASS means: every probe in every context and launch equals stock. On
 v158.0-beta.40 (noised) it fails.
 
     python browser/tests/playwright/patches/audio-matches-stock.py [--stock FIREFOX]
+
+Off Linux, pass --stock with that release's Firefox; on Linux it is downloaded.
 """
 
 import os
@@ -158,7 +160,8 @@ def stock_render() -> dict:
     stock = stock_parity()
     binary = stock.stock_firefox("--stock", stock.read_upstream_sh()["version"])
     page = f"""<!doctype html><script>
-({PROBE})().then(r => fetch('/result', {{method: 'POST', body: JSON.stringify(r)}}));
+({PROBE})().catch(e => ({{error: String(e)}}))
+  .then(r => fetch('/result', {{method: 'POST', body: JSON.stringify(r)}}));
 </script>"""
     return stock.probe(binary, dict(os.environ), page.encode())
 
@@ -167,6 +170,9 @@ def main() -> int:
     from camoufox.sync_api import Camoufox, NewContext
 
     expected = stock_render()
+    if "error" in expected:
+        print(f"FAIL: the probe failed in stock Firefox: {expected['error']}")
+        return 1
 
     seen = {}
     with Camoufox(from_options=released_library_options()) as browser:

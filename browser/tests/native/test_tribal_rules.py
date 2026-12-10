@@ -780,7 +780,7 @@ def test_no_glyph_spacing_seed_anywhere():
 
 def test_no_audio_noise_anywhere():
     """No live config key, no patch hooking the render, no setter, no seed sent,
-    and a guard holding the build to stock's recorded values."""
+    and a guard holding the build to stock Firefox of the pinned release."""
     rule_id = "audio-is-not-noised"
     assert "audio:seed" not in _live_properties(), explain(rule_id)
     patches = BROWSER / "patches"

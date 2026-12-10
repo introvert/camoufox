@@ -9,7 +9,8 @@ getter must fall back to the global config like its siblings
 (appVersion, platform, oscpu) and like the worker getter do.
 
 A context's own user agent (Playwright's user_agent) is sent in the header
-instead, so the window must report that one, not the global value.
+instead, so the window and its workers must report that one, not the global
+value.
 
     python browser/tests/playwright/patches/navigator-user-agent-global-config.py
 """
@@ -99,6 +100,7 @@ async def main() -> int:
         ("worker navigator.userAgent", seen["worker"], USER_AGENT),
         ("HTTP User-Agent header", header, USER_AGENT),
         ("context user_agent: window navigator.userAgent", own["window"], CONTEXT_USER_AGENT),
+        ("context user_agent: worker navigator.userAgent", own["worker"], CONTEXT_USER_AGENT),
         ("context user_agent: HTTP User-Agent header", own_header, CONTEXT_USER_AGENT),
     ):
         print(f"  {label}: {got}")
