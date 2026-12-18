@@ -94,6 +94,7 @@ GROUPS: Dict[str, Tuple[str, ...]] = {
         "debug-logging-off",
         "download-options-legacy-interceptor",
         "driver-stack-frames",
+        "extension-startup-gc",
         "fonts-ready-driver",
         "force-scope-access",
         "force-scope-access-locators",
