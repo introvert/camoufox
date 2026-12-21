@@ -1713,10 +1713,16 @@ def launch_options(
     # renders at, so the ratio moves to that instead: otherwise the page reports
     # one devicePixelRatio and matches another in matchMedia('(resolution)').
     # A phone's ratio is its recorded device's, which no desktop display offers.
+    # A ratio a display does offer is that display's scale: 1512x982 is a
+    # MacBook only at 2. It is kept where no real monitor has its own scale,
+    # headless or on a virtual display, as a phone's is.
     if (not _used_preset and isinstance(fingerprint, dict) and not _user_set_screen_window
             and not is_mobile_config(config)):
         drawn_dpr = (fingerprint.get('window') or {}).get('devicePixelRatio')
-        if 'window.devicePixelRatio' not in config and coherence.is_zoomed_ratio(drawn_dpr, target_os):
+        if ('window.devicePixelRatio' not in config and (headless or virtual_display)
+                and coherence.is_display_ratio(drawn_dpr, target_os)):
+            config['window.devicePixelRatio'] = drawn_dpr
+        elif 'window.devicePixelRatio' not in config and coherence.is_zoomed_ratio(drawn_dpr, target_os):
             try:
                 caller_scale = float(firefox_user_prefs.get('layout.css.devPixelsPerPx') or -1)
             except (TypeError, ValueError):

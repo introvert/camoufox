@@ -2279,7 +2279,9 @@ export async function launchOptions({
 	// with the geometry rescaled, so the screen is the display it was recorded
 	// on. Here, before the display clamp and the available area are derived
 	// from it. A phone's ratio is its recorded device's, which no desktop
-	// display offers.
+	// display offers. A ratio a display does offer is that display's scale:
+	// 1512x982 is a MacBook only at 2. It is kept where no real monitor has
+	// its own scale, headless or on a virtual display, as a phone's is.
 	if (
 		!usedPreset &&
 		fingerprint != null &&
@@ -2290,6 +2292,12 @@ export async function launchOptions({
 		const drawnDpr = (fingerprint as Record<string, any>).window
 			?.devicePixelRatio;
 		if (
+			!("window.devicePixelRatio" in config) &&
+			(headless || virtual_display) &&
+			coherence.isDisplayRatio(drawnDpr, targetOs)
+		) {
+			config["window.devicePixelRatio"] = drawnDpr;
+		} else if (
 			!("window.devicePixelRatio" in config) &&
 			coherence.isZoomedRatio(drawnDpr, targetOs)
 		) {

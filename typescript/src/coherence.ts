@@ -348,9 +348,20 @@ function roundHalfEven(v: number): number {
  * into the ratio, which scaled every CSS size with it.
  */
 export function isZoomedRatio(dpr: unknown, targetOs: string): boolean {
+	return displayRatio(dpr, targetOs) === false;
+}
+
+/** A devicePixelRatio that is one of the OS's display modes. */
+export function isDisplayRatio(dpr: unknown, targetOs: string): boolean {
+	return displayRatio(dpr, targetOs) === true;
+}
+
+/** Whether a devicePixelRatio is a display mode of the OS, or null when it is
+ * not a ratio or the OS has no table. */
+function displayRatio(dpr: unknown, targetOs: string): boolean | null {
 	const allowed = PLAUSIBLE_DPR[targetOs];
-	if (!allowed?.length || typeof dpr !== "number" || !(dpr > 0)) return false;
-	return !allowed.some((v) => v === dpr);
+	if (!allowed?.length || typeof dpr !== "number" || !(dpr > 0)) return null;
+	return allowed.some((v) => v === dpr);
 }
 
 /**
@@ -517,6 +528,8 @@ const ARM_GPUS: ReadonlyArray<[string, readonly string[]]> = [
 	["VideoCore", ["broadcom"]],
 	["Mali", ["rockchip", "mediatek", "amlogic", "allwinner"]],
 	["Immortalis", ["mediatek"]],
+	// Imagination's GPUs ship in ARM SoCs, MediaTek's Helio phones among them.
+	["PowerVR", ["mediatek"]],
 	["Tegra", ["nvidia"]],
 ];
 

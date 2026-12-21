@@ -197,8 +197,9 @@ config of the same device, so a launch with it reports the same values. Editing
 it by hand skips the redraw; use `overrides`.
 
 What the browser has one of, every context of it shares: the cores a page can
-measure (`navigator.hardwareConcurrency`), and on a phone launch
-(`os="android"`) the device, since the whole browser renders at its pixel ratio.
+measure (`navigator.hardwareConcurrency`), and the pixel ratio the whole
+browser renders at: on a phone launch (`os="android"`) the device, and headless or on
+a virtual display the drawn desktop's display scale (a MacBook's 2).
 The media devices, `Accept-Encoding`, `navigator.doNotTrack` and
 `globalPrivacyControl` are launch settings too. A browser from
 `firefox.connect()` that the launcher did not start is asked for its cores, pixel

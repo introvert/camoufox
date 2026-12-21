@@ -1392,10 +1392,22 @@ describe.skipIf(!MODEL.ok)(
 			);
 		});
 
-		it("a real display scale from fpgen stays unmapped", async () => {
+		it("a real display scale from fpgen is rendered headless", async () => {
+			// 1.25 is a scale Windows offers, so the recorded screen is a display
+			// at 125%; headless has no monitor of its own.
 			withDisplay({ maxWidth: 1920, maxHeight: 1080 });
 			const config = await launchConfig({
 				headless: true,
+				fingerprint: zoomedWindows(1.25),
+			});
+			expect(config["window.devicePixelRatio"]).toBe(1.25);
+			expect(config["screen.width"]).toBe(1760);
+		});
+
+		it("a real display scale from fpgen stays unmapped headful", async () => {
+			withDisplay({ maxWidth: 3840, maxHeight: 2160 });
+			const config = await launchConfig({
+				headless: false,
 				fingerprint: zoomedWindows(1.25),
 			});
 			expect("window.devicePixelRatio" in config).toBe(false);

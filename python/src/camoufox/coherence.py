@@ -321,13 +321,24 @@ CSS_GEOMETRY_KEYS = (
 )
 
 
+def _display_ratio(dpr: Any, target_os: str) -> Optional[bool]:
+    """Whether a devicePixelRatio is a display mode of the OS, or None when it
+    is not a ratio or the OS has no table."""
+    allowed = PLAUSIBLE_DPR.get(target_os)
+    if not allowed or isinstance(dpr, bool) or not isinstance(dpr, (int, float)) or dpr <= 0:
+        return None
+    return float(dpr) in {float(v) for v in allowed}
+
+
 def is_zoomed_ratio(dpr: Any, target_os: str) -> bool:
     """A devicePixelRatio no display mode of the OS offers: a browser zoom
     folded into the ratio, which scaled every CSS size with it."""
-    allowed = PLAUSIBLE_DPR.get(target_os)
-    if not allowed or isinstance(dpr, bool) or not isinstance(dpr, (int, float)) or dpr <= 0:
-        return False
-    return float(dpr) not in {float(v) for v in allowed}
+    return _display_ratio(dpr, target_os) is False
+
+
+def is_display_ratio(dpr: Any, target_os: str) -> bool:
+    """A devicePixelRatio that is one of the OS's display modes."""
+    return _display_ratio(dpr, target_os) is True
 
 
 def repair_device_pixel_ratio(config: Dict[str, Any], target_os: str,
@@ -465,6 +476,8 @@ _ARM_GPUS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     ('VideoCore', ('broadcom',)),
     ('Mali', ('rockchip', 'mediatek', 'amlogic', 'allwinner')),
     ('Immortalis', ('mediatek',)),
+    # Imagination's GPUs ship in ARM SoCs, MediaTek's Helio phones among them.
+    ('PowerVR', ('mediatek',)),
     ('Tegra', ('nvidia',)),
 )
 
