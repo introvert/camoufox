@@ -8,9 +8,9 @@ compression dictionaries for every release profile: a server that sends
 Use-As-Dictionary gets Available-Dictionary and dcb/dcz back from stock, and a
 page reads <link>.relList.supports("compression-dictionary") as true (false
 without it; HTMLLinkElement.cpp keys the supported rel set on
-network.http.dictionaries.enable). fetch-streaming-upload-rollout turns on
-dom.fetch.streaming_upload for release 159: Request.prototype has body and
-duplex. camoufox.cfg now sets the rollouts' prefs as defaults.
+network.http.dictionaries.enable). fetch-streaming-upload-rollout turned on
+dom.fetch.streaming_upload for release 159, and it is on by default since 162:
+Request.prototype has body and duplex. camoufox.cfg now sets the rollouts' prefs as defaults.
 
 The guard also has a dictionary used, over HTTPS: the request for a resource a
 stored dictionary matches must carry Available-Dictionary and end its

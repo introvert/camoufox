@@ -83,9 +83,9 @@ the browser-side fixes merged upstream through `eb3f995` (2026-12-21) listed bel
   update URL carried `161.0.1-beta.49`, which the update server answers 400 to, so a
   build never updated its plugins and sent a request stock never sends.
   `update-url-firefox-version` fails on beta.49.
-- **Stock release rollouts** (#1250): `Request.body` and `Request.duplex` exist, as in
-  every stock release profile, and Reader View's page check runs as in stock, so the
-  window's global names come in stock's order.
+- **Reader View's page check runs as in stock** (#1250), so the window's global names
+  come in stock's order; it was pinned off. `release-rollouts` also checks that
+  `Request.body` and `Request.duplex` exist (Firefox 162's default).
 - **An unknown font family resolves to the identity OS's default sans** (#1281). The
   Windows and macOS fontconfigs lacked fontconfig's sans-serif fallback, so on a Linux
   host the browser's own tabs and menus drew in Cascadia Code. Pages are unchanged.
