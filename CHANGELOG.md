@@ -6,7 +6,8 @@ notes on GitHub are made from the entry.
 
 ## 162.0-beta.50 (unreleased)
 
-Firefox 162.0, upstream daijro/camoufox through `ab13759` and open pull requests up to #1185.
+Firefox 162.0, upstream daijro/camoufox through `ab13759`, open pull requests up to #1185, and
+the browser-side fixes merged upstream through `eb3f995` (2026-12-21) listed below.
 
 ### Fixed
 - **Firefox 162.0.** The patch stack applies to clean 162.0 sources, 82/82 with no
@@ -64,19 +65,61 @@ Firefox 162.0, upstream daijro/camoufox through `ab13759` and open pull requests
   fails loudly under world isolation instead of silently not routing (#1183).
 - CI: the native gate fails on a skip outside its allowlist (#1184). `patchstack.py
   verify` replays CRLF and Latin-1 patches correctly.
+- **A Mac renders at its Retina scale** (launcher, `python/` and `typescript/`). A
+  drawn `devicePixelRatio` was kept only when it was a zoom no display offers, so the
+  MacBook screens fpgen draws for most macOS identities (1512x982, 1728x1117, ...)
+  reported a ratio of 1, which no MacBook has. Headless or on a virtual display, a
+  ratio the OS offers is now the scale the browser renders at, as a phone's is; a
+  headful window keeps the monitor's. Offline macOS draws: 15 of 20 at 2, against 1
+  of 30 before. `test_launch_geometry.py` and `launch.test.ts` cover both modes.
+- **A PowerVR Android phone has an ARM CPU** (launcher). The PowerVR GPU was missing
+  from the ARM GPU table, so about one Android identity in eleven drew an Intel CPU and
+  rendered x86 audio, canvas and Opus. A test checks every recorded Android GPU.
+- **`isUserVerifyingPlatformAuthenticatorAvailable()` is true on a macOS identity**, as
+  on every stock Mac, and an unadjusted pointer lock without a gesture fails with
+  `NotAllowedError` on Windows and macOS identities, as there (daijro/camoufox#1249's
+  standalone parts). `webauthn-uvpaa-macos` and `pointer-lock-unadjusted` fail on beta.49.
+- **Plugin update requests name the Firefox version** (#1277). The OpenH264 and Widevine
+  update URL carried `161.0.1-beta.49`, which the update server answers 400 to, so a
+  build never updated its plugins and sent a request stock never sends.
+  `update-url-firefox-version` fails on beta.49.
+- **Stock release rollouts** (#1250): `Request.body` and `Request.duplex` exist, as in
+  every stock release profile, and Reader View's page check runs as in stock, so the
+  window's global names come in stock's order.
+- **An unknown font family resolves to the identity OS's default sans** (#1281). The
+  Windows and macOS fontconfigs lacked fontconfig's sans-serif fallback, so on a Linux
+  host the browser's own tabs and menus drew in Cascadia Code. Pages are unchanged.
+- Memory (#1272, #1273): uBlock Origin's startup garbage is collected within seconds
+  (about 220 MB held instead of 480), and with software rendering an idle window frees
+  its render targets (about 20 MB each).
+- Juggler: `goto()` reaches Firefox's own about: pages (#1189); screencast frames show the
+  page as scrolled (#1190). Linux launches no longer create an empty `~/camoufox`
+  (#1192). The SIMD translators behind `general.cpu_identity` handle `vmovlps`, `movhps`
+  and shifted `add`/`sub` immediates (#1265; no current translation used them).
 
 ### Not taken from upstream
 - daijro/camoufox#1174 makes an HTTP/2 `RST_STREAM(NO_ERROR)` after headers end the
   response as Chromium does. Stock Firefox fails it, so a server could tell Camoufox
   from the Firefox it claims (`network-errors-are-firefoxs` in ci/tribal-rules.yml).
-- The camoucore launcher move and its follow-ups, as before. #1164's Windows import
-  library backport is in Firefox 160 and later.
+- The camoucore launcher move and its follow-ups, as before, and upstream's rename to
+  Camoucat (#1239 and on). #1164's Windows import library backport is in Firefox 160
+  and later.
+- Real Firefox font lists from BrowserForge (#1283) need camoucore's driver data.
+- Headless drawing on the GPU with a desktop window's frame (#1246, #1269) replaces the
+  virtual displays this fork's mobile mode and guards rely on.
+- From #1249: voices' word boundaries and a removed frame's colorDepth change
+  `voice-spoofing` and `zz-stock-cost-parity`, which this fork reworked for per-context
+  voices. They need a port of their own.
 
 ### Not done yet
 - A fresh `remote_settings.py pin` (same selection, newer list contents).
 - The ARM64 CPU reference (`cpu-probe/results`) is 159.0's: canvas keys since 160 and
   Web Audio since 162 go unverified for an ARM64 identity on x86-64.
 - The regression check against beta.49 (docs/RELEASING.md step 4).
+- Firefox 162.0.1 (released 2026-12-16). The stack applies to its sources once
+  `media-device-spoofing` takes 162.0.1's chrome-caller argument (86/86 with no fuzz,
+  checked from the `FIREFOX_162_0_1_RELEASE` tag); the PGO and Remote Settings pins and
+  the contentaccessible manifest need Mozilla's servers.
 
 ## 161.0.1-beta.49 (2026-12-08)
 
