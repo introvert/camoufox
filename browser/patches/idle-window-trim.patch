@@ -1,8 +1,10 @@
 diff --git a/gfx/layers/wr/WebRenderBridgeParent.cpp b/gfx/layers/wr/WebRenderBridgeParent.cpp
-index 1d0661d..ccf3d86 100644
 --- a/gfx/layers/wr/WebRenderBridgeParent.cpp
 +++ b/gfx/layers/wr/WebRenderBridgeParent.cpp
-@@ -2694,6 +2694,11 @@ TimeDuration WebRenderBridgeParent::GetVsyncInterval() const {
+@@ -2865,12 +2865,17 @@ TimeDuration WebRenderBridgeParent::GetVsyncInterval() const {
+   if (CompositorBridgeParent* cbp = GetRootCompositorBridgeParent()) {
+     return cbp->GetVsyncInterval();
+   }
    return TimeDuration();
  }
  
@@ -14,7 +16,13 @@ index 1d0661d..ccf3d86 100644
  void WebRenderBridgeParent::MaybeGenerateFrame(VsyncId aId,
                                                 bool aForceGenerateFrame,
                                                 wr::RenderReasons aReasons) {
-@@ -2792,6 +2797,43 @@ void WebRenderBridgeParent::MaybeGenerateFrame(VsyncId aId,
+   // This function should only get called in the root WRBP
+   MOZ_ASSERT(IsRootWebRenderBridgeParent());
+   LOG("WebRenderBridgeParent::MaybeGenerateFrame() PipelineId %" PRIx64
+@@ -2963,12 +2968,49 @@ void WebRenderBridgeParent::MaybeGenerateFrame(VsyncId aId,
+ 
+   NeedIncreasedMaxDirtyPageModifier();
+ 
    mLateInit->mApi->SendTransaction(fastTxn);
  
    mMostRecentComposite = TimeStamp::Now();
@@ -58,11 +66,16 @@ index 1d0661d..ccf3d86 100644
  }
  
  void WebRenderBridgeParent::HoldPendingTransactionId(
+     const wr::Epoch& aWrEpoch, TransactionId aTransactionId,
+     bool aContainsSVGGroup, const VsyncId& aVsyncId,
+     const TimeStamp& aVsyncStartTime, const TimeStamp& aRefreshStartTime,
 diff --git a/gfx/layers/wr/WebRenderBridgeParent.h b/gfx/layers/wr/WebRenderBridgeParent.h
-index 3113259..8b316a9 100644
 --- a/gfx/layers/wr/WebRenderBridgeParent.h
 +++ b/gfx/layers/wr/WebRenderBridgeParent.h
-@@ -537,6 +537,11 @@ class WebRenderBridgeParent final : public PWebRenderBridgeParent,
+@@ -554,12 +554,17 @@ class WebRenderBridgeParent final : public PWebRenderBridgeParent,
+   wr::Epoch mWrEpoch{0};
+   CompositionOpportunityId mCompositionOpportunityId;
+   nsCString mInitError;
  
    TimeStamp mMostRecentComposite;
  
@@ -74,11 +87,16 @@ index 3113259..8b316a9 100644
    RefPtr<WebRenderBridgeParentRef> mWebRenderBridgeRef;
  
  #if defined(MOZ_WIDGET_ANDROID)
+   struct ScreenPixelsRequest {
+     gfx::IntRect mSourceRect;
+     RefPtr<layers::AndroidHardwareBuffer> mHardwareBuffer;
 diff --git a/gfx/webrender_bindings/RenderThread.cpp b/gfx/webrender_bindings/RenderThread.cpp
-index c807eec..4856110 100644
 --- a/gfx/webrender_bindings/RenderThread.cpp
 +++ b/gfx/webrender_bindings/RenderThread.cpp
-@@ -996,6 +996,15 @@ bool RenderThread::Resume(wr::WindowId aWindowId) {
+@@ -995,12 +995,21 @@ bool RenderThread::Resume(wr::WindowId aWindowId) {
+ 
+   UpdateActiveRendererCount();
+ 
    return resumed;
  }
  
@@ -94,11 +112,16 @@ index c807eec..4856110 100644
  void RenderThread::NotifyIdle() {
    if (!IsInRenderThread()) {
      PostRunnable(NS_NewRunnableFunction("RenderThread::NotifyIdle", []() {
+       if (auto* rt = RenderThread::Get()) {
+         rt->NotifyIdle();
+       }
 diff --git a/gfx/webrender_bindings/RenderThread.h b/gfx/webrender_bindings/RenderThread.h
-index 10c5528..8a5ea42 100644
 --- a/gfx/webrender_bindings/RenderThread.h
 +++ b/gfx/webrender_bindings/RenderThread.h
-@@ -222,6 +222,9 @@ class RenderThread final {
+@@ -220,12 +220,15 @@ class RenderThread final {
+                        const Maybe<wr::ImageFormat>& aReadbackFormat,
+                        const Maybe<Range<uint8_t>>& aReadbackBuffer,
+                        RendererStats* aStats, bool* aNeedsYFlip = nullptr);
  
    void Pause(wr::WindowId aWindowId);
    bool Resume(wr::WindowId aWindowId);
@@ -108,11 +131,16 @@ index 10c5528..8a5ea42 100644
    void NotifyIdle();
  
    /// Can be called from any thread.
+   void RegisterExternalImage(const wr::ExternalImageId& aExternalImageId,
+                              already_AddRefed<RenderTextureHost> aTexture);
+ 
 diff --git a/gfx/webrender_bindings/RendererOGL.cpp b/gfx/webrender_bindings/RendererOGL.cpp
-index 8d570e1..2fcd83b 100644
 --- a/gfx/webrender_bindings/RendererOGL.cpp
 +++ b/gfx/webrender_bindings/RendererOGL.cpp
-@@ -393,6 +393,11 @@ bool RendererOGL::Resume() {
+@@ -410,12 +410,17 @@ bool RendererOGL::Resume() {
+   }
+   return resumed;
+ }
  
  bool RendererOGL::IsPaused() { return mCompositor->IsPaused(); }
  
@@ -124,11 +152,16 @@ index 8d570e1..2fcd83b 100644
  layers::SyncObjectHost* RendererOGL::GetSyncObject() const {
    return mCompositor->GetSyncObject();
  }
+ 
+ gl::GLContext* RendererOGL::gl() const { return mCompositor->gl(); }
+ 
 diff --git a/gfx/webrender_bindings/RendererOGL.h b/gfx/webrender_bindings/RendererOGL.h
-index 80f4542..7d84b7d 100644
 --- a/gfx/webrender_bindings/RendererOGL.h
 +++ b/gfx/webrender_bindings/RendererOGL.h
-@@ -118,6 +118,9 @@ class RendererOGL {
+@@ -115,12 +115,15 @@ class RendererOGL {
+   /// This can be called on the render thread only.
+   bool Resume();
+ 
    /// This can be called on the render thread only.
    bool IsPaused();
  
@@ -138,11 +171,30 @@ index 80f4542..7d84b7d 100644
    /// This can be called on the render thread only.
    void CheckGraphicsResetStatus(gfx::DeviceResetDetectPlace aPlace,
                                  bool aForce);
+ 
+   layers::SyncObjectHost* GetSyncObject() const;
+ 
 diff --git a/gfx/webrender_bindings/WebRenderAPI.cpp b/gfx/webrender_bindings/WebRenderAPI.cpp
-index d007b7b..c8d161f 100644
 --- a/gfx/webrender_bindings/WebRenderAPI.cpp
 +++ b/gfx/webrender_bindings/WebRenderAPI.cpp
-@@ -820,6 +820,23 @@ void WebRenderAPI::NotifyMemoryPressure() {
+@@ -8,12 +8,13 @@
+ #include "TextDrawTarget.h"
+ #include "malloc_decls.h"
+ #include "mozilla/Logging.h"
+ #include "mozilla/StaticPrefs_gfx.h"
+ #include "mozilla/StaticPrefs_webgl.h"
+ #include "mozilla/ToString.h"
++#include "mozilla/UniquePtr.h"
+ #include "mozilla/XREAppData.h"
+ #include "mozilla/gfx/gfxVars.h"
+ #include "mozilla/ipc/ByteBuf.h"
+ #include "mozilla/layers/CompositorBridgeParent.h"
+ #include "mozilla/layers/CompositorThread.h"
+ #include "mozilla/layers/SynchronousTask.h"
+@@ -838,12 +839,29 @@ bool WebRenderAPI::Resume() {
+ }
+ 
+ void WebRenderAPI::NotifyMemoryPressure() {
    wr_api_notify_memory_pressure(mDocHandle);
  }
  
@@ -166,11 +218,16 @@ index d007b7b..c8d161f 100644
  void WebRenderAPI::AccumulateMemoryReport(MemoryReport* aReport) {
    wr_api_accumulate_memory_report(mDocHandle, aReport, &WebRenderMallocSizeOf,
                                    &WebRenderMallocEnclosingSizeOf);
+ }
+ 
+ void WebRenderAPI::WakeSceneBuilder() { wr_api_wake_scene_builder(mDocHandle); }
 diff --git a/gfx/webrender_bindings/WebRenderAPI.h b/gfx/webrender_bindings/WebRenderAPI.h
-index 2c7831f..8c8ac07 100644
 --- a/gfx/webrender_bindings/WebRenderAPI.h
 +++ b/gfx/webrender_bindings/WebRenderAPI.h
-@@ -315,6 +315,8 @@ class WebRenderAPI final {
+@@ -319,12 +319,14 @@ class WebRenderAPI final {
+   bool Resume();
+ 
+   void WakeSceneBuilder();
    void FlushSceneBuilder();
  
    void NotifyMemoryPressure();
@@ -179,3 +236,6 @@ index 2c7831f..8c8ac07 100644
    void AccumulateMemoryReport(wr::MemoryReport*);
  
    wr::WrIdNamespace GetNamespace();
+   const WebRenderCapabilities& GetCapabilities() const { return mCapabilities; }
+   layers::SyncHandle GetSyncHandle() const { return mSyncHandle; }
+ 

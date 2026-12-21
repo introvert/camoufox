@@ -1,8 +1,10 @@
 diff --git a/dom/base/PointerLockManager.cpp b/dom/base/PointerLockManager.cpp
-index 11bd7ad..1d48acb 100644
 --- a/dom/base/PointerLockManager.cpp
 +++ b/dom/base/PointerLockManager.cpp
-@@ -9,6 +9,7 @@
+@@ -6,24 +6,28 @@
+ 
+ #include "mozilla/AsyncEventDispatcher.h"
+ #include "mozilla/EventStateManager.h"
  #include "mozilla/Logging.h"
  #include "mozilla/PresShell.h"
  #include "mozilla/ScopeExit.h"
@@ -10,7 +12,7 @@ index 11bd7ad..1d48acb 100644
  #include "mozilla/StaticPrefs_full_screen_api.h"
  #include "mozilla/dom/BindingDeclarations.h"
  #include "mozilla/dom/BrowserChild.h"
-@@ -16,11 +17,14 @@
+ #include "mozilla/dom/BrowserParent.h"
  #include "mozilla/dom/BrowsingContext.h"
  #include "mozilla/dom/CanonicalBrowsingContext.h"
  #include "mozilla/dom/Document.h"
@@ -25,7 +27,13 @@ index 11bd7ad..1d48acb 100644
  #include "mozilla/dom/WindowContext.h"
  #include "nsCOMPtr.h"
  #include "nsIWidget.h"
-@@ -580,6 +584,31 @@ PointerLockManager::PointerLockRequest::PointerLockRequest(
+ #include "nsMenuPopupFrame.h"
+ #include "nsSandboxFlags.h"
+ 
+@@ -577,12 +581,37 @@ PointerLockManager::PointerLockRequest::PointerLockRequest(
+       mElement(do_GetWeakReference(aElement)),
+       mDocument(do_GetWeakReference(aElement->OwnerDoc())),
+       mUserInputOrChromeCaller(aUserInputOrChromeCaller),
        mUnadjustedMovement(aUnadjustedMovement),
        mPromise(aPromise) {}
  
@@ -39,8 +47,8 @@ index 11bd7ad..1d48acb 100644
 +// LockNativePointer(Unadjusted) are no-ops there.
 +static bool SupportsUnadjustedMovement(nsIWidget* aWidget,
 +                                       Document* aDocument) {
-+  auto os = NavigatorManager::GetSpoofedOS(
-+      RoverfoxStorageManager::UserContextId(aDocument));
++  auto os = dom::NavigatorManager::GetSpoofedOS(
++      dom::RoverfoxStorageManager::UserContextId(aDocument));
 +  if (os == MaskConfig::SpoofedOS::None) {
 +    os = MaskConfig::HostOS();
 +  }
@@ -57,7 +65,13 @@ index 11bd7ad..1d48acb 100644
  NS_IMETHODIMP
  PointerLockManager::PointerLockRequest::Run() {
    nsCOMPtr<Element> element = do_QueryReferent(mElement);
-@@ -593,7 +622,7 @@ PointerLockManager::PointerLockRequest::Run() {
+   nsCOMPtr<Document> document = do_QueryReferent(mDocument);
+   RefPtr<Promise> promise = std::move(mPromise);
+ 
+@@ -590,13 +619,13 @@ PointerLockManager::PointerLockRequest::Run() {
+   if (!element || !document || !element->GetComposedDoc()) {
+     error = "PointerLockDeniedNotInDocument";
+   } else if (element->GetComposedDoc() != document) {
      error = "PointerLockDeniedMovedDocument";
    } else if (mUnadjustedMovement) {
      nsCOMPtr<nsIWidget> widget = GetWidgetForDocument(document);
@@ -66,7 +80,13 @@ index 11bd7ad..1d48acb 100644
        // XXX Reuse the existing error code for now, we should have a more
        // specific error code for this case.
        error = "PointerLockDeniedFailedToLock";
-@@ -622,7 +651,7 @@ PointerLockManager::PointerLockRequest::Run() {
+     }
+   }
+ 
+@@ -619,13 +648,13 @@ PointerLockManager::PointerLockRequest::Run() {
+       if (sIsLockUnadjustedMovement != mUnadjustedMovement) {
+         nsCOMPtr<nsIWidget> widget = GetWidgetForDocument(document);
+         if (NS_WARN_IF(!widget)) {
            FailWith(document, promise, "PointerLockDeniedFailedToLock");
            return NS_OK;
          }
@@ -75,3 +95,6 @@ index 11bd7ad..1d48acb 100644
          widget->SetNativePointerLockMode(
              mUnadjustedMovement ? nsIWidget::NativePointerLockMode::Unadjusted
                                  : nsIWidget::NativePointerLockMode::Regular);
+         sIsLockUnadjustedMovement = mUnadjustedMovement;
+       }
+       if (element != pointerLockedElement) {
