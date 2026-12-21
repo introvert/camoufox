@@ -650,7 +650,7 @@ class CamoufoxFetcher:
         """
         Fetch releases from a single GitHub repo
         """
-        return github_api(f"repos/{github_repo}/releases")
+        return published_releases(github_repo)
 
     def get_asset(self) -> Tuple[Version, str]:
         """
@@ -770,7 +770,7 @@ def list_available_versions(
     last_error = None
     for repo in config.repos:
         try:
-            releases = github_api(f"repos/{repo}/releases")
+            releases = published_releases(repo)
             break
         except Exception as e:
             last_error = e
@@ -785,6 +785,12 @@ def list_available_versions(
     ]
     versions.sort(key=lambda x: (x.version, x.asset_created_at or ""), reverse=True)
     return versions
+
+
+def published_releases(repo: str) -> List[Dict]:
+    """A repo's published releases, newest first. A token that can push to the
+    repo is also shown its drafts, whose assets cannot be downloaded."""
+    return [r for r in github_api(f"repos/{repo}/releases") if not r.get('draft')]
 
 
 def tagged_versions(repo_config: RepoConfig, tag: str) -> List[AvailableVersion]:

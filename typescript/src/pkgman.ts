@@ -581,6 +581,7 @@ export interface GitHubAsset {
 
 export interface GitHubRelease {
 	prerelease?: boolean;
+	draft?: boolean;
 	assets: GitHubAsset[];
 }
 
@@ -674,7 +675,8 @@ export function resetOutdatedWarning(): void {
 	outdatedWarned = false;
 }
 
-/** A GitHub repo's releases, newest first. */
+/** A GitHub repo's published releases, newest first. A token that can push
+ * to the repo is also shown its drafts, whose assets cannot be downloaded. */
 async function githubReleases(repo: string): Promise<GitHubRelease[]> {
 	const apiUrl = `https://api.github.com/repos/${repo}/releases`;
 	const response = await request(apiUrl, {
@@ -682,7 +684,7 @@ async function githubReleases(repo: string): Promise<GitHubRelease[]> {
 		signal: AbortSignal.timeout(20_000),
 	});
 	raiseForStatus(response, apiUrl);
-	return (await response.json()) as GitHubRelease[];
+	return ((await response.json()) as GitHubRelease[]).filter((r) => !r.draft);
 }
 
 /**
