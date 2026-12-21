@@ -83,11 +83,11 @@ describe("Version ordering", () => {
 });
 
 describe("RepoConfig", () => {
-	it("parses the comma-separated fallback repo list", () => {
+	it("Official is this fork's own releases", () => {
 		const official = RepoConfig.findByName("Official");
 		expect(official).toBeDefined();
-		expect(official?.repos).toEqual(["daijro/camoufox", "camoufox/camoufox"]);
-		expect(official?.repo).toBe("daijro/camoufox");
+		expect(official?.repos).toEqual(["introvert/camoufox"]);
+		expect(official?.repo).toBe("introvert/camoufox");
 	});
 
 	it("defaults to the repo named in the config", () => {

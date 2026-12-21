@@ -490,7 +490,7 @@ check can read, and how to set each one:
 
 | Name | Repository |
 |---|---|
-| Official | `daijro/camoufox` |
+| Official | `introvert/camoufox` |
 | CoryKing | `coryking/camoufox` |
 | JWriter20 | `JWriter20/camoufox` |
 
