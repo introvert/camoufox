@@ -72,6 +72,11 @@ the browser-side fixes merged upstream through `eb3f995` (2026-12-21) listed bel
   ratio the OS offers is now the scale the browser renders at, as a phone's is; a
   headful window keeps the monitor's. Offline macOS draws: 15 of 20 at 2, against 1
   of 30 before. `test_launch_geometry.py` and `launch.test.ts` cover both modes.
+- **The launcher installs this fork's own browser** (`repos.yml` Official is
+  `introvert/camoufox`). It fetched daijro/camoufox's newest release, which has none of
+  this fork's patches; upstream's 159.0-beta.52 (2026-12-21) installed without an
+  executable the launcher could find, and launches without `executable_path` failed.
+  Draft releases, which a token with push rights is shown, are skipped.
 - **A PowerVR Android phone has an ARM CPU** (launcher). The PowerVR GPU was missing
   from the ARM GPU table, so about one Android identity in eleven drew an Intel CPU and
   rendered x86 audio, canvas and Opus. A test checks every recorded Android GPU.
