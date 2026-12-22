@@ -83,7 +83,9 @@ def test_a_named_gpu_brings_its_own_tables():
     m1 = {'webGl:vendor': 'Apple', 'webGl:renderer': 'Apple M1, or similar'}
     identity = draw_context_identity(os='macos', webgl_config=('Intel Inc.', 'Intel(R) HD Graphics 400, or similar'))
     changed = draw_context_identity(identity, overrides=m1, i_know_what_im_doing=True)['config']
-    reference = webgl_for_gpu('mac', *m1.values(), seed=identity_seed(changed, int(identity['salt'])))
+    # Drawn from the identity it was given: the M1 then repairs the cores (an
+    # Intel draw of 2 or 6 becomes 8), which would move a seed taken after.
+    reference = webgl_for_gpu('mac', *m1.values(), seed=identity_seed(identity['config'], int(identity['salt'])))
     for key in ('webGl:supportedExtensions', 'webGl2:parameters'):
         assert changed[key] == reference[key], key
 
