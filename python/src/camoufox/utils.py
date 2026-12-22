@@ -92,6 +92,16 @@ def _physical_scale(config: Dict[str, Any], prefs: Optional[Dict[str, Any]] = No
     return pref if pref > 0 else float(config.get('window.devicePixelRatio') or 1)
 
 
+def _host_has_sound_server() -> bool:
+    """Whether Firefox on this Linux host finds an output device. Its audio
+    backend is PulseAudio's (PipeWire serves the same socket): $PULSE_SERVER,
+    else the user's or the system's native socket."""
+    if environ.get('PULSE_SERVER'):
+        return True
+    runtime = environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}'
+    return any(os.path.exists(f'{root}/pulse/native') for root in (runtime, '/run', '/var/run'))
+
+
 def _host_os_key() -> Optional[str]:
     """The host OS in fonts.json / target_os terms ('mac', 'win', 'lin')."""
     return {'Darwin': 'mac', 'Windows': 'win', 'Linux': 'lin'}.get(platform.system())
@@ -1867,6 +1877,11 @@ def launch_options(
     # Stock doubles a wheel's lines on Windows and Linux and never on macOS, and
     # a page reads the result in deltaY (docs/input-dispatch.md).
     firefox_user_prefs.setdefault('mousewheel.system_scroll_override.enabled', target_os != 'mac')
+
+    # Without an output device AudioContext reports 0 channels, which no
+    # desktop or phone does; a sound server with a null sink reports a device's.
+    if _host_os_key() == 'lin' and not _host_has_sound_server():
+        LeakWarning.warn('no_sound_server', i_know_what_im_doing)
 
     if target_os != _host_os_key():
         for pref, value in SYSTEM_COLOR_PREFS[target_os].items():

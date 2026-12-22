@@ -172,3 +172,10 @@ caller_value_incoherent: >-
 voices_unread: >-
     This browser build cannot read voices:speechd, so a Linux identity reports no voices.
     Run `camoufox set --release` for the paired build, or pass `voices` in config.
+
+no_sound_server: >-
+    This host has no sound server, so AudioContext reports 0 output channels and
+    a sample rate no device chose, which no desktop or phone does. Run PulseAudio
+    or PipeWire for the browser; a null sink is enough, e.g.
+    `pulseaudio --daemonize=yes --exit-idle-time=-1 -n
+    --load=module-native-protocol-unix --load="module-null-sink rate=48000"`.

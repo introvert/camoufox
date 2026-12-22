@@ -653,6 +653,34 @@ describe("test_launch_environment: prefs", () => {
 		});
 	});
 
+	// test_sound_server.py
+	describe("a Linux host without a sound server", () => {
+		const TEXT = "no sound server";
+		const warnsOn = async (
+			host: "lin" | "win",
+			server: boolean,
+			extra = {},
+		) => {
+			deps.hostOsKey = () => host;
+			deps.hasSoundServer = () => server;
+			const { error, warnings: caught } = await warnings.recordWarnings(() =>
+				utils.launchOptions({ env: { HOME }, ...ua(LINUX_UA), ...extra }),
+			);
+			if (error) throw error;
+			return caught.some((w) => w.message.includes(TEXT));
+		};
+		it("is warned about", async () => {
+			expect(await warnsOn("lin", false)).toBe(true);
+		});
+		it("is quiet with a server, on another host, or when told", async () => {
+			expect(await warnsOn("lin", true)).toBe(false);
+			expect(await warnsOn("win", false)).toBe(false);
+			expect(await warnsOn("lin", false, { i_know_what_im_doing: true })).toBe(
+				false,
+			);
+		});
+	});
+
 	describe("storage quota follows the host disk", () => {
 		const PREF = "dom.quotaManager.temporaryStorage.fixedLimit";
 		/** The real probe (isolateLaunch stubs it), over a stubbed disk. */

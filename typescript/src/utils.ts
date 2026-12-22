@@ -191,6 +191,18 @@ function physicalScale(
 	return pref > 0 ? pref : Number(config["window.devicePixelRatio"] || 1);
 }
 
+/** Whether Firefox on this Linux host finds an output device. Its audio
+ * backend is PulseAudio's (PipeWire serves the same socket): $PULSE_SERVER,
+ * else the user's or the system's native socket. */
+function hasSoundServer(): boolean {
+	if (process.env.PULSE_SERVER) return true;
+	const runtime =
+		process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.() ?? 0}`;
+	return [runtime, "/run", "/var/run"].some((root) =>
+		fs.existsSync(`${root}/pulse/native`),
+	);
+}
+
 /** The host OS in fonts.json / target_os terms ('mac', 'win', 'lin'). */
 function hostOsKey(): TargetOS | null {
 	return (
@@ -271,6 +283,7 @@ export const utilsDeps = {
 	osName: (): TargetOS => OS_NAME,
 	installDir: (): string => INSTALL_DIR,
 	hostOsKey,
+	hasSoundServer,
 	diskTotal,
 	stockProfileDiskCapacityKb,
 	hasDisplay,
@@ -2466,6 +2479,12 @@ export async function launchOptions({
 		"mousewheel.system_scroll_override.enabled",
 		targetOs !== "mac",
 	);
+
+	// Without an output device AudioContext reports 0 channels, which no
+	// desktop or phone does; a sound server with a null sink reports a device's.
+	if (utilsDeps.hostOsKey() === "lin" && !utilsDeps.hasSoundServer()) {
+		LeakWarning.warn("no_sound_server", i_know_what_im_doing);
+	}
 
 	if (targetOs !== utilsDeps.hostOsKey()) {
 		for (const [pref, value] of Object.entries(SYSTEM_COLOR_PREFS[targetOs])) {

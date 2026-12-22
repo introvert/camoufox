@@ -272,6 +272,18 @@ the top one. `firefox_user_prefs: { "camoufox.windows.forceActive": false }` let
 windows throttle as stock Firefox does,
 and a frame-waiting call on one can then hang.
 
+#### Sound on a server
+
+A Linux machine with no sound server gives the browser no output device, and
+`AudioContext` then reports `destination.maxChannelCount` 0, which no desktop
+or phone does. The launch warns about it. A PulseAudio or PipeWire null sink is
+enough for the browser to report a device's values (2 channels, 48000 Hz here):
+
+```bash
+pulseaudio --daemonize=yes --exit-idle-time=-1 -n \
+  --load=module-native-protocol-unix --load="module-null-sink rate=48000"
+```
+
 ### Remote server
 
 ```javascript

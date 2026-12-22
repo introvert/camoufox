@@ -16,6 +16,15 @@ def no_host_gpu_probe(monkeypatch):
     monkeypatch.setattr(utils, 'host_gpu', lambda *args: None)
 
 
+@pytest.fixture(autouse=True)
+def host_has_sound_server(monkeypatch):
+    """A CI runner has no sound server, which launch_options warns about; the
+    suite's warnings must not depend on the machine running it."""
+    from camoufox import utils
+
+    monkeypatch.setattr(utils, '_host_has_sound_server', lambda: True)
+
+
 def fake_browser(version='152.0.4', machine=None, host_identity=None, is_async=False):
     """A Browser stand-in for NewContext: a launch's NewBrowser records its
     machine and host identity on the browser, so nothing is probed."""
