@@ -177,21 +177,7 @@ diff --git a/gfx/webrender_bindings/RendererOGL.h b/gfx/webrender_bindings/Rende
 diff --git a/gfx/webrender_bindings/WebRenderAPI.cpp b/gfx/webrender_bindings/WebRenderAPI.cpp
 --- a/gfx/webrender_bindings/WebRenderAPI.cpp
 +++ b/gfx/webrender_bindings/WebRenderAPI.cpp
-@@ -8,12 +8,13 @@
- #include "TextDrawTarget.h"
- #include "malloc_decls.h"
- #include "mozilla/Logging.h"
- #include "mozilla/StaticPrefs_gfx.h"
- #include "mozilla/StaticPrefs_webgl.h"
- #include "mozilla/ToString.h"
-+#include "mozilla/UniquePtr.h"
- #include "mozilla/XREAppData.h"
- #include "mozilla/gfx/gfxVars.h"
- #include "mozilla/ipc/ByteBuf.h"
- #include "mozilla/layers/CompositorBridgeParent.h"
- #include "mozilla/layers/CompositorThread.h"
- #include "mozilla/layers/SynchronousTask.h"
-@@ -838,12 +839,29 @@ bool WebRenderAPI::Resume() {
+@@ -838,12 +838,29 @@ bool WebRenderAPI::Resume() {
  }
  
  void WebRenderAPI::NotifyMemoryPressure() {
@@ -212,7 +198,7 @@ diff --git a/gfx/webrender_bindings/WebRenderAPI.cpp b/gfx/webrender_bindings/We
 +    const char* Name() override { return "TrimEvent"; }
 +  };
 +
-+  RenderThread::Get()->PostEvent(mId, MakeUnique<TrimEvent>());
++  RenderThread::Get()->PostEvent(mId, std::make_unique<TrimEvent>());
 +}
 +
  void WebRenderAPI::AccumulateMemoryReport(MemoryReport* aReport) {
