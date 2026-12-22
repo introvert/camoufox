@@ -642,6 +642,14 @@ describe("test_launch_environment: prefs", () => {
 			const { prefs } = await onHost("lin", WIN_UA);
 			expect(prefs["widget.non-native-theme.use-theme-accent"]).toBe(false);
 		});
+		it("keeps Firefox for Android's colors on a phone", async () => {
+			const phone = await onHost(
+				"mac",
+				"Mozilla/5.0 (Android 16; Mobile; rv:155.0) Gecko/155.0 Firefox/155.0",
+			);
+			expect(phone.prefs["ui.highlight"]).toBe("rgba(24, 14, 48, 0.306)");
+			expect("ui.highlight.dark" in phone.prefs).toBe(false);
+		});
 		it("leaves an identity on its own host the host's colors", async () => {
 			for (const [host, u] of [
 				["lin", LINUX_UA],

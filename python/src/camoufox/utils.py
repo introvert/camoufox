@@ -1883,7 +1883,8 @@ def launch_options(
     if _host_os_key() == 'lin' and not _host_has_sound_server():
         LeakWarning.warn('no_sound_server', i_know_what_im_doing)
 
-    if target_os != _host_os_key():
+    # A phone has Firefox for Android's whole set (mobilePrefs).
+    if target_os != _host_os_key() and not is_mobile_config(config):
         for pref, value in SYSTEM_COLOR_PREFS[target_os].items():
             firefox_user_prefs.setdefault(pref, value)
 

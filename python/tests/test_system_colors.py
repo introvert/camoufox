@@ -50,6 +50,8 @@ def test_android_keeps_firefox_for_androids_colors(launch, monkeypatch):
     monkeypatch.setattr(utils, "_host_os_key", lambda: "mac")
     _, prefs = launch(ANDROID_UA)
     assert prefs["ui.highlight"] == utils.LAUNCHER_CONSTANTS["mobilePrefs"]["ui.highlight"]
+    # Firefox for Android's own set has no dark highlight: GTK's is not it.
+    assert "ui.highlight.dark" not in prefs
 
 
 def test_caller_colors_win(launch):

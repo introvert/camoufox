@@ -2486,7 +2486,8 @@ export async function launchOptions({
 		LeakWarning.warn("no_sound_server", i_know_what_im_doing);
 	}
 
-	if (targetOs !== utilsDeps.hostOsKey()) {
+	// A phone has Firefox for Android's whole set (mobilePrefs).
+	if (targetOs !== utilsDeps.hostOsKey() && !coherence.isMobileConfig(config)) {
 		for (const [pref, value] of Object.entries(SYSTEM_COLOR_PREFS[targetOs])) {
 			setInto(firefox_user_prefs, pref, value);
 		}
