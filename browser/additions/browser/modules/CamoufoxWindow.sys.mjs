@@ -188,17 +188,32 @@ function applyWindowSize(win) {
     }
     return bar.getBoundingClientRect().height;
   };
+  // In CSS pixels, 0 once the page reads the identity's size. At a pixel ratio
+  // above 1 the toolbars can end on a fraction of a pixel (85.5 at 2), and the
+  // page rounds the content area: rounding the misfit instead left it half a
+  // pixel tall, so the page read outerHeight - 85 where its identity, and a
+  // context with it, claim 86.
   const misfit = () => {
     const client = doc.documentElement.getBoundingClientRect();
     const start = stack.getBoundingClientRect();
+    const fit = d => (d > -0.5 && d <= 0.5 ? 0 : d);
     return [
-      innerWidth
-        ? Math.round(innerWidth + start.left - client.width)
-        : outerWidth ? outerWidth - win.outerWidth : 0,
-      innerHeight
-        ? Math.round(innerHeight + start.top - newTabToolbar() - client.height)
-        : outerHeight ? outerHeight - win.outerHeight : 0,
+      fit(innerWidth
+        ? innerWidth + start.left - client.width
+        : outerWidth ? outerWidth - win.outerWidth : 0),
+      fit(innerHeight
+        ? innerHeight + start.top - newTabToolbar() - client.height
+        : outerHeight ? outerHeight - win.outerHeight : 0),
     ];
+  };
+  // resizeBy() moves whole CSS pixels, so the last fraction of one is closed
+  // a device pixel at a time.
+  const baseWindow = appWindow.QueryInterface(Ci.nsIBaseWindow);
+  const nudge = (dw, dh) => {
+    const width = {};
+    const height = {};
+    baseWindow.getSize(width, height);
+    baseWindow.setSize(width.value + Math.sign(dw), height.value + Math.sign(dh), true);
   };
   // Hold that size through startup: mutter auto-maximizes a new window
   // covering >= 80% of the work area. After the deadline a change is the user's.
@@ -262,12 +277,14 @@ function applyWindowSize(win) {
       return;
     }
     const [dw, dh] = misfit();
-    if (dw || dh) {
-      win.resizeBy(dw, dh);
+    if (Math.round(dw) || Math.round(dh)) {
+      win.resizeBy(Math.round(dw), Math.round(dh));
+    } else if (dw || dh) {
+      nudge(dw, dh);
     } else {
       unpin();
     }
-    held = [win.outerWidth + dw, win.outerHeight + dh];
+    held = [win.outerWidth + Math.round(dw), win.outerHeight + Math.round(dh)];
   };
   holdStartupSize();
   win.addEventListener("sizemodechange", holdStartupSize);
