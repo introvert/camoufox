@@ -26,7 +26,9 @@ LOADED_MB = 100
 LIMIT_MB = 300
 # uBO saves its filters 53 s after it read them, and that save ends in a collection.
 DEADLINE_S = 40
-# Loading passes through the same range, but does not stay in it.
+# Counted from the first sample over LOADED_MB: before uBO has loaded, the
+# process is under LIMIT_MB too. What uBO keeps in use depends on its filter
+# lists (220 MB seeded, about 50 MB unseeded), so only the limit bounds it.
 SETTLED_SAMPLES = 5
 HEAP = """
 return new Promise(resolve => {
@@ -56,7 +58,8 @@ def main() -> int:
             settled = 0
             while settled < SETTLED_SAMPLES and time.monotonic() < deadline:
                 samples.append(session.js(HEAP) / 2**20)
-                settled = settled + 1 if LOADED_MB <= samples[-1] <= LIMIT_MB else 0
+                loaded = max(samples) >= LOADED_MB
+                settled = settled + 1 if loaded and samples[-1] <= LIMIT_MB else 0
                 time.sleep(1)
         finally:
             session.close()
