@@ -30,7 +30,7 @@ diff --git a/dom/base/PointerLockManager.cpp b/dom/base/PointerLockManager.cpp
  #include "nsMenuPopupFrame.h"
  #include "nsSandboxFlags.h"
  
-@@ -577,12 +581,37 @@ PointerLockManager::PointerLockRequest::PointerLockRequest(
+@@ -577,12 +581,40 @@ PointerLockManager::PointerLockRequest::PointerLockRequest(
        mElement(do_GetWeakReference(aElement)),
        mDocument(do_GetWeakReference(aElement->OwnerDoc())),
        mUserInputOrChromeCaller(aUserInputOrChromeCaller),
@@ -39,12 +39,12 @@ diff --git a/dom/base/PointerLockManager.cpp b/dom/base/PointerLockManager.cpp
  
 +// Camoufox: whether a page in `aDocument` may lock the pointer with
 +// unadjusted movement, answered for the OS it presents: stock's Windows and
-+// macOS widgets support it, its Linux ones do not. The support check runs
-+// before the user-activation check, so a widget that says no (a headless one
-+// on any OS) rejected a request without a gesture with NotSupportedError where
-+// stock Windows and macOS say NotAllowedError. On a widget that cannot do it,
-+// the lock is a regular one: SetNativePointerLockMode and
-+// LockNativePointer(Unadjusted) are no-ops there.
++// macOS widgets support it, its Linux and Android ones never do. The support
++// check runs before the user-activation check, so a widget that says no (a
++// headless one on any OS) rejected a request without a gesture with
++// NotSupportedError where stock Windows and macOS say NotAllowedError. On a
++// widget that cannot do it, the lock is a regular one: SetNativePointerLockMode
++// and LockNativePointer(Unadjusted) are no-ops there.
 +static bool SupportsUnadjustedMovement(nsIWidget* aWidget,
 +                                       Document* aDocument) {
 +  auto os = dom::NavigatorManager::GetSpoofedOS(
@@ -57,6 +57,9 @@ diff --git a/dom/base/PointerLockManager.cpp b/dom/base/PointerLockManager.cpp
 +      return true;
 +    case MaskConfig::SpoofedOS::MacOS:
 +      return StaticPrefs::dom_pointer_lock_native_lock_enabled();
++    case MaskConfig::SpoofedOS::Linux:
++    case MaskConfig::SpoofedOS::Android:
++      return false;
 +    default:
 +      return aWidget->SupportsUnadjustedMovement();
 +  }
@@ -68,7 +71,7 @@ diff --git a/dom/base/PointerLockManager.cpp b/dom/base/PointerLockManager.cpp
    nsCOMPtr<Document> document = do_QueryReferent(mDocument);
    RefPtr<Promise> promise = std::move(mPromise);
  
-@@ -590,13 +619,13 @@ PointerLockManager::PointerLockRequest::Run() {
+@@ -590,13 +622,13 @@ PointerLockManager::PointerLockRequest::Run() {
    if (!element || !document || !element->GetComposedDoc()) {
      error = "PointerLockDeniedNotInDocument";
    } else if (element->GetComposedDoc() != document) {
@@ -83,7 +86,7 @@ diff --git a/dom/base/PointerLockManager.cpp b/dom/base/PointerLockManager.cpp
      }
    }
  
-@@ -619,13 +648,13 @@ PointerLockManager::PointerLockRequest::Run() {
+@@ -619,13 +651,13 @@ PointerLockManager::PointerLockRequest::Run() {
        if (sIsLockUnadjustedMovement != mUnadjustedMovement) {
          nsCOMPtr<nsIWidget> widget = GetWidgetForDocument(document);
          if (NS_WARN_IF(!widget)) {

@@ -83,7 +83,8 @@ the browser-side fixes merged upstream through `eb3f995` (2026-12-21) listed bel
 - **`isUserVerifyingPlatformAuthenticatorAvailable()` is true on a macOS identity**, as
   on every stock Mac, and an unadjusted pointer lock without a gesture fails with
   `NotAllowedError` on Windows and macOS identities, as there (daijro/camoufox#1249's
-  standalone parts). `webauthn-uvpaa-macos` and `pointer-lock-unadjusted` fail on beta.49.
+  standalone parts). Unlike upstream's, a Linux or Android identity on a Windows host
+  says unadjusted movement is unsupported, as those OSes' widgets do. `webauthn-uvpaa-macos` and `pointer-lock-unadjusted` fail on beta.49.
 - **Plugin update requests name the Firefox version** (#1277). The OpenH264 and Widevine
   update URL carried `161.0.1-beta.49`, which the update server answers 400 to, so a
   build never updated its plugins and sent a request stock never sends.
