@@ -101,6 +101,14 @@ the browser-side fixes merged upstream through `eb3f995` (2026-12-21) listed bel
   page as scrolled (#1190). Linux launches no longer create an empty `~/camoufox`
   (#1192). The SIMD translators behind `general.cpu_identity` handle `vmovlps`, `movhps`
   and shifted `add`/`sub` immediates (#1265; no current translation used them).
+- Selection colors: a Windows or macOS identity on a Linux host showed GTK's `Highlight`
+  (`rgb(53, 132, 228)`), light and dark. `Highlight`, `HighlightText` and Windows'
+  `AccentColor` are now stock Firefox's for the claimed OS; every other system color
+  already matched Firefox 162's own. Checked on beta.49 with the launcher change against
+  fpgen's Firefox records of each OS (docs/HOST-PARITY.md).
+- A Linux host with no sound server now gets a warning: `AudioContext` reported 0 output
+  channels there. A PulseAudio null sink at 48 kHz gives 2 and 48000 (checked on beta.49);
+  the READMEs say how.
 
 ### Not taken from upstream
 - daijro/camoufox#1174 makes an HTTP/2 `RST_STREAM(NO_ERROR)` after headers end the
