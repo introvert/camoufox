@@ -230,6 +230,27 @@
     "layout.scrollbars.click_and_hold_track.continue_to_end": false
   }
 ,
+  "systemColorPrefs": {
+    "win": {
+      "ui.highlight": "rgb(0, 120, 215)",
+      "ui.highlighttext": "rgb(255, 255, 255)",
+      "ui.highlight.dark": "rgba(0, 221, 255, 0.306)",
+      "ui.highlighttext.dark": "rgba(2, 0, 0, 0)",
+      "widget.non-native-theme.use-theme-accent": false
+    },
+    "mac": {
+      "ui.highlight": "rgba(103, 176, 255, 0.498)",
+      "ui.highlighttext": "rgba(2, 0, 0, 0)",
+      "ui.highlight.dark": "rgb(63, 99, 139)",
+      "ui.highlighttext.dark": "rgba(2, 0, 0, 0)"
+    },
+    "lin": {
+      "ui.highlight": "rgb(53, 132, 228)",
+      "ui.highlighttext": "rgb(255, 255, 255)",
+      "ui.highlight.dark": "rgb(53, 132, 228)",
+      "ui.highlighttext.dark": "rgb(255, 255, 255)"
+    }
+  },
   "x86IntelShare": 0.8136,
   "cpuIdentityPref": {"x86/intel": 1, "x86/amd": 2, "arm": 3},
   "cpuManufacturers": {

@@ -548,7 +548,11 @@ describe("test_launch_environment: prefs", () => {
 	// test_windows_identity.py
 	describe("a Windows identity on another host behaves as Windows", () => {
 		const STYLE = "widget.non-native-theme.scrollbar.style";
-		const onHost = async (host: "lin" | "win", u: string, extra = {}) => {
+		const onHost = async (
+			host: "lin" | "win" | "mac",
+			u: string,
+			extra = {},
+		) => {
 			deps.hostOsKey = () => host;
 			let config: Record<string, any> = {};
 			deps.getEnvVars = ((c: Record<string, any>) => {
@@ -622,6 +626,30 @@ describe("test_launch_environment: prefs", () => {
 			expect(prefs["javascript.options.use_ucrt_math"]).toBe(false);
 			expect(prefs["middlemouse.paste"]).toBe(true);
 			expect(prefs[STYLE]).toBe(2);
+		});
+
+		// test_system_colors.py
+		it("gives another OS's identity that OS's selection colors", async () => {
+			for (const [host, u, light, dark] of [
+				["lin", WIN_UA, "rgb(0, 120, 215)", "rgba(0, 221, 255, 0.306)"],
+				["lin", MAC_UA, "rgba(103, 176, 255, 0.498)", "rgb(63, 99, 139)"],
+				["mac", LINUX_UA, "rgb(53, 132, 228)", "rgb(53, 132, 228)"],
+			] as const) {
+				const { prefs } = await onHost(host, u);
+				expect(prefs["ui.highlight"]).toBe(light);
+				expect(prefs["ui.highlight.dark"]).toBe(dark);
+			}
+			const { prefs } = await onHost("lin", WIN_UA);
+			expect(prefs["widget.non-native-theme.use-theme-accent"]).toBe(false);
+		});
+		it("leaves an identity on its own host the host's colors", async () => {
+			for (const [host, u] of [
+				["lin", LINUX_UA],
+				["win", WIN_UA],
+			] as const) {
+				const { prefs } = await onHost(host, u);
+				expect("ui.highlight" in prefs).toBe(false);
+			}
 		});
 	});
 

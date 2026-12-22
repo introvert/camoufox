@@ -338,7 +338,7 @@ renders, so some signals still show the real OS:
 |---|---|
 | Text rendering | Core Text, DirectWrite and FreeType rasterize the same font differently, which shows in canvas hashes |
 | GPU rasterization | Canvas and WebGL output carry the host GPU driver's rasterization |
-| System colors | `AccentColor` and system colors differ by OS and desktop |
+| System colors | `Highlight`, `HighlightText` and `AccentColor` follow the launch's OS (docs/HOST-PARITY.md), not each context's; a macOS identity's `AccentColor` is Gecko's default rather than macOS's `controlAccentColor` |
 | Shader precision behaviour | Actual precision follows the real driver even when the reported formats are spoofed |
 | Fonts of another OS | A context's font list only chooses among the fonts the process can reach. On Linux that is the fontconfig written at launch for the launch identity's OS, so a context whose list names another OS's fonts cannot render them, and the missing names fall back like an absent font |
 

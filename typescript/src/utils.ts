@@ -171,6 +171,12 @@ export const CACHE_PREFS: Record<string, any> = LAUNCHER_CONSTANTS.cachePrefs;
 // WINDOWS_BEHAVIOUR_PREFS in the Python launcher for each one's reason).
 export const WINDOWS_BEHAVIOUR_PREFS: Record<string, any> =
 	LAUNCHER_CONSTANTS.windowsBehaviourPrefs;
+// Highlight, HighlightText and AccentColor as stock Firefox gives them on each
+// OS (SYSTEM_COLOR_PREFS in the Python launcher).
+export const SYSTEM_COLOR_PREFS: Record<
+	string,
+	Record<string, any>
+> = LAUNCHER_CONSTANTS.systemColorPrefs;
 
 /** Monitor pixels per CSS pixel of the window at the scale it renders at.
  * Linux reports the monitor in pixels at scale 1. On Windows and macOS the
@@ -2460,6 +2466,12 @@ export async function launchOptions({
 		"mousewheel.system_scroll_override.enabled",
 		targetOs !== "mac",
 	);
+
+	if (targetOs !== utilsDeps.hostOsKey()) {
+		for (const [pref, value] of Object.entries(SYSTEM_COLOR_PREFS[targetOs])) {
+			setInto(firefox_user_prefs, pref, value);
+		}
+	}
 
 	// A Windows identity on another host: answers that come from the host
 	// build's platform code are set to what stock Windows Firefox gives.

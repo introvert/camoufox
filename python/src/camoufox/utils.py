@@ -73,6 +73,11 @@ CACHE_PREFS: Dict[str, Any] = LAUNCHER_CONSTANTS['cachePrefs']
 # Linux build and is left out, as is media.eme.enabled: Windows has PlayReady
 # behind EME, which a Linux build cannot supply.
 WINDOWS_BEHAVIOUR_PREFS: Dict[str, Any] = LAUNCHER_CONSTANTS['windowsBehaviourPrefs']
+# Content draws its widgets with Gecko's own colors on every OS, so of the CSS
+# system colors only Highlight and HighlightText (and AccentColor, which Windows
+# keeps at Gecko's) come from the host's toolkit. These are stock Firefox's on
+# each OS, in light and dark (docs/HOST-PARITY.md).
+SYSTEM_COLOR_PREFS: Dict[str, Dict[str, Any]] = LAUNCHER_CONSTANTS['systemColorPrefs']
 
 
 def _physical_scale(config: Dict[str, Any], prefs: Optional[Dict[str, Any]] = None) -> float:
@@ -1862,6 +1867,10 @@ def launch_options(
     # Stock doubles a wheel's lines on Windows and Linux and never on macOS, and
     # a page reads the result in deltaY (docs/input-dispatch.md).
     firefox_user_prefs.setdefault('mousewheel.system_scroll_override.enabled', target_os != 'mac')
+
+    if target_os != _host_os_key():
+        for pref, value in SYSTEM_COLOR_PREFS[target_os].items():
+            firefox_user_prefs.setdefault(pref, value)
 
     # A Windows identity on another host: answers that come from the host
     # build's platform code are set to what stock Windows Firefox gives. A
