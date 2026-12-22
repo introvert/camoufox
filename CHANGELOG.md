@@ -110,13 +110,16 @@ the browser-side fixes merged upstream through `eb3f995` (2026-12-21) listed bel
 - A Linux host with no sound server now gets a warning: `AudioContext` reported 0 output
   channels there. A PulseAudio null sink at 48 kHz gives 2 and 48000 (checked on beta.49);
   the READMEs say how.
-- A launch's window at a pixel ratio of 2 read `innerHeight` one more than its identity
-  claims (`outerHeight - 85`): the toolbars end at 85.5 CSS pixels there, and the startup
-  sizing rounded the half pixel away. It now closes it a device pixel at a time, so a Mac
-  identity reads `outerHeight - 86`, as a context with it does (`context-relaunch-parity`,
-  which failed on this). Checked on beta.49 with the new module at ratios 1, 1.25 and 2.
-  At 1.5 and 3 the toolbars end on a third of a pixel and `outerHeight` still reads one
-  short of the claim, as before.
+- A launch's window is now sized for its identity's chrome (`outerHeight - innerHeight`),
+  as a context's already was. It was sized for the toolbars as they measure, which
+  differ: 74 CSS pixels in a window up to about 700 tall, so a 528-tall identity read
+  `outerHeight` 516; and a fraction of a pixel at some ratios (85.5 at 2, 85.33 at 1.5 and
+  3), so a Mac read `innerHeight` one over and other ratios `outerHeight` one short.
+  `context-relaunch-parity` failed on both. Where the toolbars are shorter, the content
+  stays pinned to the identity's size below them until a page goes fullscreen or the
+  window is resized. Checked on beta.49 with the new module:
+  outer and inner match the identity at ratios 1, 1.25, 1.5, 2 and 3, and at 528 tall
+  (beta.49 itself reads 516, and 956 at 2).
 
 ### Not taken from upstream
 - daijro/camoufox#1174 makes an HTTP/2 `RST_STREAM(NO_ERROR)` after headers end the

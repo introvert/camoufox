@@ -188,32 +188,30 @@ function applyWindowSize(win) {
     }
     return bar.getBoundingClientRect().height;
   };
-  // In CSS pixels, 0 once the page reads the identity's size. At a pixel ratio
-  // above 1 the toolbars can end on a fraction of a pixel (85.5 at 2), and the
-  // page rounds the content area: rounding the misfit instead left it half a
-  // pixel tall, so the page read outerHeight - 85 where its identity, and a
-  // context with it, claim 86.
-  const misfit = () => {
+  // The window is sized for the identity's own chrome (outer - inner), as a
+  // context's is (Juggler's CLAIMED_CHROME_HEIGHT). The toolbars measure less
+  // in a short window (74 at 528 tall, 86 at 760) and end on a fraction of a
+  // pixel at some ratios (85.5 at 2): sized for them, the page read
+  // outerHeight 12 short of its identity, or innerHeight one over. Where they
+  // are shorter, the content stays pinned to the identity's size below them.
+  const claimedTop = outerHeight && innerHeight ? outerHeight - innerHeight : 0;
+  const claimedLeft = outerWidth && innerWidth ? outerWidth - innerWidth : 0;
+  // In CSS pixels; 0 once the page, which rounds, reads the identity's size.
+  // `real` measures the content area against the toolbars as they are.
+  const misfit = (real = false) => {
     const client = doc.documentElement.getBoundingClientRect();
     const start = stack.getBoundingClientRect();
-    const fit = d => (d > -0.5 && d <= 0.5 ? 0 : d);
+    const left = real ? start.left : Math.max(start.left, claimedLeft);
+    const top = real ? start.top : Math.max(start.top, claimedTop);
+    const fit = d => (d > -0.5 && d <= 0.5 ? 0 : Math.round(d) || Math.sign(d));
     return [
       fit(innerWidth
-        ? innerWidth + start.left - client.width
+        ? innerWidth + left - client.width
         : outerWidth ? outerWidth - win.outerWidth : 0),
       fit(innerHeight
-        ? innerHeight + start.top - newTabToolbar() - client.height
+        ? innerHeight + top - newTabToolbar() - client.height
         : outerHeight ? outerHeight - win.outerHeight : 0),
     ];
-  };
-  // resizeBy() moves whole CSS pixels, so the last fraction of one is closed
-  // a device pixel at a time.
-  const baseWindow = appWindow.QueryInterface(Ci.nsIBaseWindow);
-  const nudge = (dw, dh) => {
-    const width = {};
-    const height = {};
-    baseWindow.getSize(width, height);
-    baseWindow.setSize(width.value + Math.sign(dw), height.value + Math.sign(dh), true);
   };
   // Hold that size through startup: mutter auto-maximizes a new window
   // covering >= 80% of the work area. After the deadline a change is the user's.
@@ -222,11 +220,16 @@ function applyWindowSize(win) {
   // real content area is the identity's: from then on the content area
   // follows the window, as in stock (fullscreen, the find bar).
   let pin = null;
-  const unpin = () => {
-    if (pin && !misfit().some(Boolean)) {
+  const dropPin = () => {
+    if (pin) {
       pin.remove();
       pin = null;
       doc.getElementById("browser")?.style.removeProperty("box-sizing");
+    }
+  };
+  const unpin = () => {
+    if (!misfit(true).some(Boolean)) {
+      dropPin();
     }
   };
   if (innerWidth || innerHeight) {
@@ -277,14 +280,12 @@ function applyWindowSize(win) {
       return;
     }
     const [dw, dh] = misfit();
-    if (Math.round(dw) || Math.round(dh)) {
-      win.resizeBy(Math.round(dw), Math.round(dh));
-    } else if (dw || dh) {
-      nudge(dw, dh);
+    if (dw || dh) {
+      win.resizeBy(dw, dh);
     } else {
       unpin();
     }
-    held = [win.outerWidth + Math.round(dw), win.outerHeight + Math.round(dh)];
+    held = [win.outerWidth + dw, win.outerHeight + dh];
   };
   holdStartupSize();
   win.addEventListener("sizemodechange", holdStartupSize);
@@ -295,14 +296,21 @@ function applyWindowSize(win) {
     "CamoufoxViewportSized",
     () => {
       stopHolding();
-      if (pin) {
-        pin.remove();
-        pin = null;
-        doc.getElementById("browser")?.style.removeProperty("box-sizing");
-      }
+      dropPin();
     },
     { once: true }
   );
+  // A page in fullscreen, or a window resized after startup, lays out at the
+  // window's size, as in stock. A resize event alone is not one: it can arrive
+  // after the deadline for the startup size itself on a loaded host.
+  const release = () => {
+    const resized = held && (win.outerWidth !== held[0] || win.outerHeight !== held[1]);
+    if (win.windowState === win.STATE_FULLSCREEN || (Date.now() > deadline && resized)) {
+      dropPin();
+    }
+  };
+  win.addEventListener("sizemodechange", release);
+  win.addEventListener("resize", release);
 }
 
 function addDebugListeners(win) {
