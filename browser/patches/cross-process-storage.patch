@@ -1,6 +1,5 @@
 diff --git a/dom/base/RoverfoxStorageManager.cpp b/dom/base/RoverfoxStorageManager.cpp
 new file mode 100644
-index 0000000000..c5f3dd4247
 --- /dev/null
 +++ b/dom/base/RoverfoxStorageManager.cpp
 @@ -0,0 +1,431 @@
@@ -437,7 +436,6 @@ index 0000000000..c5f3dd4247
 +}  // namespace mozilla
 diff --git a/dom/base/RoverfoxStorageManager.h b/dom/base/RoverfoxStorageManager.h
 new file mode 100644
-index 0000000000..c7dad0158f
 --- /dev/null
 +++ b/dom/base/RoverfoxStorageManager.h
 @@ -0,0 +1,74 @@
@@ -516,10 +514,9 @@ index 0000000000..c7dad0158f
 +
 +#endif  // mozilla_dom_RoverfoxStorageManager_h
 diff --git a/dom/base/moz.build b/dom/base/moz.build
-index ad24dc91a2..e8f35ff5c4 100644
 --- a/dom/base/moz.build
 +++ b/dom/base/moz.build
-@@ -261,6 +261,7 @@ EXPORTS.mozilla.dom += [
+@@ -263,6 +263,7 @@ EXPORTS.mozilla.dom += [
      "RequestCallbackManager.h",
      "ResizeObserver.h",
      "ResponsiveImageSelector.h",
@@ -527,7 +524,7 @@ index ad24dc91a2..e8f35ff5c4 100644
      "SameProcessMessageQueue.h",
      "ScreenLuminance.h",
      "ScreenOrientation.h",
-@@ -481,6 +482,7 @@ UNIFIED_SOURCES += [
+@@ -482,6 +483,7 @@ UNIFIED_SOURCES += [
      "RemoteOuterWindowProxy.cpp",
      "ResizeObserver.cpp",
      "ResponsiveImageSelector.cpp",
@@ -536,10 +533,9 @@ index ad24dc91a2..e8f35ff5c4 100644
      "ScreenLuminance.cpp",
      "ScreenOrientation.cpp",
 diff --git a/dom/ipc/ContentParent.cpp b/dom/ipc/ContentParent.cpp
-index a3b9fd9ead..fb4011d2c3 100644
 --- a/dom/ipc/ContentParent.cpp
 +++ b/dom/ipc/ContentParent.cpp
-@@ -1276,6 +1276,18 @@ mozilla::ipc::IPCResult ContentParent::RecvCreateGMPService() {
+@@ -1196,6 +1196,18 @@ mozilla::ipc::IPCResult ContentParent::RecvCreateGMPService() {
    return IPC_OK();
  }
  
@@ -559,10 +555,9 @@ index a3b9fd9ead..fb4011d2c3 100644
  GetAndLogPrincipalValidationFailure(nsIPrincipal* aPrincipal,
                                      const char* aMethod) {
 diff --git a/dom/ipc/ContentParent.h b/dom/ipc/ContentParent.h
-index 1f7b097d00..a2f3ca8c04 100644
 --- a/dom/ipc/ContentParent.h
 +++ b/dom/ipc/ContentParent.h
-@@ -367,6 +367,9 @@ class ContentParent final : public PContentParent,
+@@ -380,6 +380,9 @@ class ContentParent final : public PContentParent,
        Endpoint<PClipboardContentAnalysisParent>&& aParentEndpoint);
    mozilla::ipc::IPCResult RecvCreateGMPService();
  
@@ -573,10 +568,9 @@ index 1f7b097d00..a2f3ca8c04 100644
  
    NS_DECL_CYCLE_COLLECTING_ISUPPORTS_FINAL
 diff --git a/dom/ipc/PContent.ipdl b/dom/ipc/PContent.ipdl
-index 78edbcaac1..b18ffd969f 100644
 --- a/dom/ipc/PContent.ipdl
 +++ b/dom/ipc/PContent.ipdl
-@@ -1163,6 +1163,10 @@ parent:
+@@ -1191,6 +1191,10 @@ parent:
  
      async CreateGMPService();
  
@@ -588,12 +582,11 @@ index 78edbcaac1..b18ffd969f 100644
  
      async InitStreamFilter(uint64_t channelId, nsString addonId)
 diff --git a/ipc/ipdl/sync-messages.ini b/ipc/ipdl/sync-messages.ini
-index d562255670..b3dc7070d7 100644
 --- a/ipc/ipdl/sync-messages.ini
 +++ b/ipc/ipdl/sync-messages.ini
-@@ -371,6 +371,9 @@ description = Finds certificates and private keys in the parent process. As this is called from PKCS#11, there is no way to make this asynchronous.
- [PIPCClientCerts::Sign]
- description = Performs a signature on given data with a key corresponding to the given identifier. This is called from PKCS#11, so there is no way to make this asynchronous.
+@@ -368,6 +368,9 @@ description = Reflection is cold code, but synchronous by spec.
+ [PWebGL::SyncPing]
+ description = Used to throttle a lot of async WebGL command messages.
  # -
 +[PContent::RoverfoxStoragePut]
 +description = Writes a roverfox-namespaced preference to the parent process. Synchronous so the parent holds the value before a document of the same context reads it from another content process.
@@ -602,10 +595,9 @@ index d562255670..b3dc7070d7 100644
  description = This must be synchronous until quota file streams become non-blocking. The synchronous message is never used on the main thread or the PBackground thread or a DOM worker threed.
  
 diff --git a/modules/libpref/Preferences.cpp b/modules/libpref/Preferences.cpp
-index 916d0e3728..f2127ef18b 100644
 --- a/modules/libpref/Preferences.cpp
 +++ b/modules/libpref/Preferences.cpp
-@@ -7315,6 +7315,8 @@ static const PrefListEntry sDynamicPrefOverrideList[]{
+@@ -7405,6 +7405,8 @@ static const PrefListEntry sDynamicPrefOverrideList[]{
      PREF_LIST_ENTRY("toolkit.mozprotocol.url"),
      PREF_LIST_ENTRY("toolkit.telemetry.log.level"),
      PREF_LIST_ENTRY("ui."),

@@ -15,7 +15,7 @@ import {
 	setCpuDefault,
 	X86_INTEL_SHARE,
 } from "../src/fingerprints.js";
-import { LAUNCHER_CONSTANTS } from "../src/paths.js";
+import { LAUNCHER_CONSTANTS, loadDataFile } from "../src/paths.js";
 import { ValueError } from "../src/pycompat.js";
 import { cpuIdentityPref, osForCpu, vpxRealtimeOnly } from "../src/utils.js";
 import { sampleWebglForScreen } from "../src/webgl.js";
@@ -181,6 +181,16 @@ describe("the caller's option", () => {
 		["llvmpipe, or similar", "lin", "x86", "amd", true],
 	])("the GPU must fit the CPU: %s on %s, %s %s", (renderer, os, arch, maker, fits) => {
 		expect(coherence.gpuFitsCpu(renderer, os, arch, maker)).toBe(fits);
+	});
+
+	it("every recorded Android GPU draws an ARM CPU", () => {
+		// A phone GPU missing from the ARM table fell back to an Intel CPU, so
+		// the phone rendered x86 audio, canvas and Opus.
+		const { gpus } = loadDataFile<{ gpus: { renderer: string }[] }>(
+			"android-devices.json",
+		);
+		for (const { renderer } of gpus)
+			expect(coherence.gpuCpu(renderer, "android")[0], renderer).toBe("arm");
 	});
 });
 

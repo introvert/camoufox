@@ -74,6 +74,18 @@ def resolve_binary() -> Path:
     return matches[-1]
 
 
+def stock_parity():
+    """stock-gpu-parity.py as a module: its stock_firefox() downloads the release
+    browser/upstream.sh pins (or takes --stock) and checks Mozilla's signature,
+    and its probe() loads a page in a browser Playwright cannot drive."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("stock_gpu_parity", Path(__file__).with_name("stock-gpu-parity.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def launch_kwargs(**overrides: Any) -> Dict[str, Any]:
     """Camoufox() kwargs for a guard: headless, on the binary under test."""
     return {"headless": True, "executable_path": str(resolve_binary()), **overrides}

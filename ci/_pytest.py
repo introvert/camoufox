@@ -14,7 +14,7 @@ import os
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from ._util import BROWSER_ROOT, Result, read_upstream_sh, run
 
@@ -91,21 +91,23 @@ def junit_test_id(classname: str, name: str) -> str:
     return _NORM.sub(" ", f"{module}.py{suffix}::{name}").strip()
 
 
-def parse_junit(path: Path) -> Dict[str, str]:
-    """junit XML -> {test_id: pass|fail|error|skip}."""
+def _parse_junit(path: Path) -> Tuple[Dict[str, str], Dict[str, str]]:
+    """junit XML -> ({test_id: outcome}, {skipped test_id: reason})."""
     if not path.exists():
-        return {}
+        return {}, {}
     outcomes: Dict[str, str] = {}
+    reasons: Dict[str, str] = {}
     tree = ET.parse(path)
     for case in tree.getroot().iter("testcase"):
         tid = junit_test_id(case.get("classname", ""), case.get("name", ""))
         if not tid:
             continue
+        skipped = case.find("skipped")
         if case.find("error") is not None:
             outcome = "error"
         elif case.find("failure") is not None:
             outcome = "fail"
-        elif case.find("skipped") is not None:
+        elif skipped is not None:
             outcome = "skip"
         else:
             outcome = "pass"
@@ -114,7 +116,28 @@ def parse_junit(path: Path) -> Dict[str, str]:
         if outcomes.get(tid) == "pass":
             continue
         outcomes[tid] = outcome
-    return outcomes
+        if outcome == "skip":
+            # pytest writes the reason the test passed to skip() -- or to
+            # skipif/importorskip -- as the skipped element's message.
+            reasons[tid] = (skipped.get("message") or "").strip() if skipped is not None else ""
+        else:
+            reasons.pop(tid, None)
+    return outcomes, reasons
+
+
+def parse_junit(path: Path) -> Dict[str, str]:
+    """junit XML -> {test_id: pass|fail|error|skip}."""
+    return _parse_junit(path)[0]
+
+
+def parse_junit_skip_reasons(path: Path) -> Dict[str, str]:
+    """junit XML -> {skipped test_id: its skip reason}.
+
+    A runner that judges skips (ci.run_native) needs the reason a skip
+    carried, not just that the test skipped: whether a skip is allowed
+    depends on it.
+    """
+    return _parse_junit(path)[1]
 
 
 def _has_plugin(python: Path, module: str) -> bool:

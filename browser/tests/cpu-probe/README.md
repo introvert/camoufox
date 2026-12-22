@@ -24,7 +24,7 @@ same Firefox 159.0 on Linux for another architecture, with the same fonts, so
 an ARM64 host's Linux values can be compared with x86-64's. WebGL is
 unavailable in it.
 
-## Firefox 160 and 161
+## Firefox 160 to 162
 
 `results/linux-x86_64-docker-epyc-7452-161.0.json` is stock Firefox 161.0 on an
 EPYC 7452 (Ubuntu 24.04 container). Every key but `ua` is the value stock
@@ -32,8 +32,12 @@ EPYC 7452 (Ubuntu 24.04 container). Every key but `ua` is the value stock
 `blend.xor`, `drawImage.*`, `filter`, `paths`, `radial` and `text` changed:
 160 rounds premultiplied alpha in `gfx/2d/Swizzle*` (`c*a + 128`, and
 `+ 0x8000` / `VRHADD` when unpremultiplying), on every architecture. The ARM64
-references below are still 159.0's, so `cpu-vendor-estimates` reports those
-keys as unverified until stock 160 or later is recorded on ARM64.
+references below are still 159.0's. 162 computes decibels to gain with `expf`
+instead of `powf` (`WebAudioUtils::ConvertDecibelsToLinear`), which moves every
+Web Audio graph with a compressor. `cpu-vendor-estimates` runs this probe in
+stock Firefox of the pinned release on its own host, and reports a key whose
+value there differs from the host's reference as unverified until the other
+architecture is recorded on the new release.
 
 ## Results, stock Firefox 159.0 (`results/`)
 

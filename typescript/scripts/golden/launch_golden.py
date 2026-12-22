@@ -119,6 +119,7 @@ HOST = {
 fingerprints.host_cpu_count = lambda: HOST['cpu_count']
 utils._stock_profile_disk_capacity_kb = lambda: HOST['disk_capacity_kb']
 utils._host_os_key = lambda: HOST['host_os_key']
+utils._host_has_sound_server = lambda: True
 utils.host_gpu = lambda *args: HOST['host_gpu']
 def _display():
     from camoufox.display import DisplaySize

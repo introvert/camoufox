@@ -149,6 +149,7 @@ beforeAll(async () => {
 		realFix(config, canPin, { cpuCount: HOST.cpu_count, canPinHost: true });
 	deps.stockProfileDiskCapacityKb = () => HOST.disk_capacity_kb;
 	deps.hostOsKey = () => HOST.host_os_key;
+	deps.hasSoundServer = () => true;
 	deps.hostGpu = async () => HOST.host_gpu;
 	deps.largestDisplay = () => ({
 		width: HOST.display[0],

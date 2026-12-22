@@ -197,8 +197,9 @@ config of the same device, so a launch with it reports the same values. Editing
 it by hand skips the redraw; use `overrides`.
 
 What the browser has one of, every context of it shares: the cores a page can
-measure (`navigator.hardwareConcurrency`), and on a phone launch
-(`os="android"`) the device, since the whole browser renders at its pixel ratio.
+measure (`navigator.hardwareConcurrency`), and the pixel ratio the whole
+browser renders at: on a phone launch (`os="android"`) the device, and headless or on
+a virtual display the drawn desktop's display scale (a MacBook's 2).
 The media devices, `Accept-Encoding`, `navigator.doNotTrack` and
 `globalPrivacyControl` are launch settings too. A browser from
 `firefox.connect()` that the launcher did not start is asked for its cores, pixel
@@ -315,6 +316,18 @@ With many animated pages open that is several times the CPU of rendering only
 the top one. `firefox_user_prefs={"camoufox.windows.forceActive": False}` lets covered
 windows throttle as stock Firefox does,
 and a frame-waiting call on one can then hang.
+
+#### Sound on a server
+
+A Linux machine with no sound server gives the browser no output device, and
+`AudioContext` then reports `destination.maxChannelCount` 0, which no desktop
+or phone does. The launch warns about it. A PulseAudio or PipeWire null sink is
+enough for the browser to report a device's values (2 channels, 48000 Hz here):
+
+```bash
+pulseaudio --daemonize=yes --exit-idle-time=-1 -n \
+  --load=module-native-protocol-unix --load="module-null-sink rate=48000"
+```
 
 ### Remote server
 
@@ -489,7 +502,7 @@ check can read, and how to set each one:
 
 | Name | Repository |
 |---|---|
-| Official | `daijro/camoufox` |
+| Official | `introvert/camoufox` |
 | CoryKing | `coryking/camoufox` |
 | JWriter20 | `JWriter20/camoufox` |
 

@@ -34,6 +34,13 @@ and a Ryzen Threadripper 7970X (Firefox 158, Ubuntu). ARM64: the cpu-probe
 results recorded on an Apple M4 and a Ryzen 9850X3D in the same Debian
 container, and an i7-12700H on Ubuntu (browser/tests/cpu-probe/README.md).
 
+The references are 159.0's, and a later release can move a key on every
+architecture. The guard runs the probe in stock Firefox of the pinned release
+on this host (as stock-gpu-parity downloads it, or --stock), and reports a key
+whose value there differs from this host's reference as unverified. It still
+fails when such a key equals what stock gives on this host: the claimed CPU
+was not computed.
+
 What PASS means: each launch matches its CPU in every value. Without the
 patch a launch naming another CPU gives the host's values and fails. The host
 must be Linux on Intel or AMD x86-64, or on ARM64, with a display whose GPU
@@ -47,11 +54,12 @@ reports (not 10, 14, 18, 22 or 28; hardwareConcurrency is the host's).
 import json
 import mimetypes
 import platform
+import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from helpers import launch_kwargs  # noqa: E402
+from helpers import launch_kwargs, stock_parity  # noqa: E402
 
 EXPECTED = {
     "intel": {
@@ -95,13 +103,12 @@ PAGE = "https://cpu-vendor-estimates.test/"
 CPU_PROBE = Path(__file__).resolve().parents[2] / "cpu-probe"
 STOCK_X86, STOCK_ARM64 = "linux-x86_64-docker-ryzen-9850x3d", "linux-arm64-docker-apple-m4"
 STOCK = {"intel": "linux-x86_64-i7-12700h", "amd": STOCK_X86, "arm": STOCK_ARM64}
-# The same probe on stock x86-64 Linux of the Firefox this build pins. The
-# references above are Firefox 159.0's; a key whose x86-64 value changed since
-# then (Firefox 160 rounds premultiplied alpha differently in every Swizzle
-# path, so readback of every translucent pixel moved) cannot be checked
-# against them on either architecture until they are recorded again on the new
-# version, so it is reported as unverified instead of failing.
-STOCK_X86_CURRENT = "linux-x86_64-docker-epyc-7452-161.0"
+# The references above are Firefox 159.0's. A key on which stock Firefox of the
+# pinned release, on this host, gives another value than this host's reference
+# (Firefox 160 rounds premultiplied alpha differently in every Swizzle path;
+# 162 computes decibels to gain with expf) moved on every architecture, so it
+# cannot be checked against the other architecture's reference until that is
+# recorded again on the new release: it is reported as unverified, not failed.
 
 OPUS_PROBE = """async () => {
   const fnv = (d) => { let h = 0x811c9dc5; for (let i = 0; i < d.length; i++) { h ^= d[i]; h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, "0"); };
@@ -154,13 +161,17 @@ def arch_keys(cpu: str) -> dict:
     return {k: own.get(k) for k in x86.keys() | arm.keys() if x86.get(k) != arm.get(k) and k not in host_only}
 
 
-def stale_reference(key: str) -> bool:
-    """Whether stock x86-64 of the pinned Firefox gives another value for this
-    key than the recorded references' Firefox did."""
-    current = CPU_PROBE / "results" / f"{STOCK_X86_CURRENT}.json"
-    if not current.is_file():
-        return False
-    return json.loads(current.read_text()).get(key) != stock(STOCK_X86).get(key)
+def stock_now() -> dict:
+    """browser/tests/cpu-probe/page.html in stock Firefox of the pinned release,
+    on this host (as stock-gpu-parity downloads it, or --stock)."""
+    stock = stock_parity()
+    binary = stock.stock_firefox("--stock", stock.read_upstream_sh()["version"])
+    run = subprocess.run([sys.executable, "-I", str(CPU_PROBE / "probe.py"), str(binary)],
+                         capture_output=True, text=True, timeout=300, check=True)
+    result = json.loads(run.stdout)
+    if "error" in result:
+        raise SystemExit(f"stock {binary}: the CPU probe failed: {result['error']}")
+    return result
 
 
 def probe(**kwargs) -> dict:
@@ -197,6 +208,7 @@ def main() -> int:
         print(f"FAIL: needs an Intel, AMD or ARM64 host, not {platform.machine()} {platform.processor()!r}")
         return 1
 
+    now = stock_now()
     seen = {v: render(cpu={"manufacturer": v}) for v in EXPECTED}
     failures = []
     for vendor, got in seen.items():
@@ -218,15 +230,20 @@ def main() -> int:
         if errors:
             print(f"FAIL: cpu={cpu}: the probe page failed: {errors}")
             return 1
-        stale = sorted(k for k in expected if stale_reference(k))
+        stale = sorted(k for k in expected if now.get(k) != stock(STOCK[host]).get(k))
         wrong = sorted(k for k, v in expected.items() if got.get(k) != v and k not in stale)
         checked = len(expected) - len(stale)
         print(f"  cpu={cpu}: {checked - len(wrong)}/{checked} values match stock {cpu}")
         if stale:
-            print(f"  cpu={cpu}: unverified, stock x86-64 changed since the reference was recorded: "
+            print(f"  cpu={cpu}: unverified, stock {host} changed since the reference was recorded: "
                   + ", ".join(f"{k} {got.get(k)}" for k in stale))
         if wrong:
             failures.append(f"cpu={cpu}: {', '.join(f'{k} {got.get(k)} (stock {expected[k]})' for k in wrong)}")
+        # An unverified key still differs between the architectures, so a launch
+        # that gives this host's own stock value there computed nothing.
+        inert = [k for k in stale if got.get(k) == now.get(k)]
+        if inert:
+            failures.append(f"cpu={cpu}: {', '.join(inert)} computed as on this host, not as on {cpu}")
 
     for failure in failures:
         print(f"FAIL: {failure}")

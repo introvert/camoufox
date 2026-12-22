@@ -81,7 +81,7 @@ describe("choosing a browser", () => {
 		const fetcher = Object.create(pkgman.CamoufoxFetcher.prototype);
 		fetcher.repoConfig = pkgman.RepoConfig.getDefault();
 		fetcher.pattern = fetcher.repoConfig.buildPattern("lin", "x86_64");
-		fetcher.githubRepos = ["daijro/camoufox"];
+		fetcher.githubRepos = ["introvert/camoufox"];
 		fetcher.getReleases = async () => [
 			release("v156.0.1-beta.40", "beta.40", { interface: NEWER }),
 			release("v156.0.1-beta.39", "beta.39", {
@@ -95,7 +95,7 @@ describe("choosing a browser", () => {
 
 	it("lists only browsers this library can drive", async () => {
 		const pkgman = await import("../src/pkgman.js");
-		served.set("https://api.github.com/repos/daijro/camoufox/releases", [
+		served.set("https://api.github.com/repos/introvert/camoufox/releases", [
 			release("v156.0.1-beta.40", "beta.40", { interface: NEWER }),
 			release("v156.0.1-beta.39", "beta.39", {
 				interface: CONSTRAINTS.INTERFACE,
@@ -116,6 +116,23 @@ describe("choosing a browser", () => {
 			CONSTRAINTS.INTERFACE,
 			1,
 		]);
+	});
+
+	it("skips draft releases", async () => {
+		// A token that can push to the repo is shown its drafts too, whose
+		// assets answer 404 to a download.
+		const pkgman = await import("../src/pkgman.js");
+		served.set("https://api.github.com/repos/introvert/camoufox/releases", [
+			{ ...release("v156.0.1-beta.40", "beta.40"), draft: true },
+			release("v156.0.1-beta.39", "beta.39"),
+		]);
+		const versions = await pkgman.listAvailableVersions(
+			undefined,
+			true,
+			"lin",
+			"x86_64",
+		);
+		expect(versions.map((v) => v.version.build)).toEqual(["beta.39"]);
 	});
 });
 

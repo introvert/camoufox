@@ -115,6 +115,18 @@ def test_the_gpu_must_fit_the_cpu(renderer, target_os, arch, maker, fits):
     assert coherence.gpu_fits_cpu(renderer, target_os, arch, maker) is fits
 
 
+def test_every_recorded_android_gpu_draws_an_arm_cpu():
+    # A phone GPU missing from the ARM table fell back to an Intel CPU, so the
+    # phone rendered x86 audio, canvas and Opus.
+    import json
+    from pathlib import Path
+    import camoufox
+
+    gpus = json.loads((Path(camoufox.__file__).parent / "android-devices.json").read_text())["gpus"]
+    for gpu in gpus:
+        assert coherence.gpu_cpu(gpu["renderer"], "android")[0] == "arm", gpu["renderer"]
+
+
 # --- the default ---------------------------------------------------------------
 
 def test_a_discrete_gpu_draws_firefoxs_x86_split():

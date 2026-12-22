@@ -39,7 +39,11 @@ PAGE = b"""<!doctype html><html><body style="margin:0;width:1200px;height:800px"
 SEEN = "() => JSON.parse(document.body.dataset.seen || '[]')"
 SWEEP = [(40 + i * 3, 40 + i) for i in range(120)]
 STILL = (300, 150)
-REPEATS = 20
+# The pointer steps to a random device pixel of the CSS pixel, so a move without
+# movement is a chance: 29% of the moves that arrive at 2.5. Moves within one
+# frame coalesce, and 20 brought about 10, none of them without movement in
+# about 3% of runs; 100 bring about 50, which leaves under 1 in 10^7.
+REPEATS = 100
 
 
 class Handler(http.server.BaseHTTPRequestHandler):

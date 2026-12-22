@@ -73,6 +73,11 @@ CACHE_PREFS: Dict[str, Any] = LAUNCHER_CONSTANTS['cachePrefs']
 # Linux build and is left out, as is media.eme.enabled: Windows has PlayReady
 # behind EME, which a Linux build cannot supply.
 WINDOWS_BEHAVIOUR_PREFS: Dict[str, Any] = LAUNCHER_CONSTANTS['windowsBehaviourPrefs']
+# Content draws its widgets with Gecko's own colors on every OS, so of the CSS
+# system colors only Highlight and HighlightText (and AccentColor, which Windows
+# keeps at Gecko's) come from the host's toolkit. These are stock Firefox's on
+# each OS, in light and dark (docs/HOST-PARITY.md).
+SYSTEM_COLOR_PREFS: Dict[str, Dict[str, Any]] = LAUNCHER_CONSTANTS['systemColorPrefs']
 
 
 def _physical_scale(config: Dict[str, Any], prefs: Optional[Dict[str, Any]] = None) -> float:
@@ -85,6 +90,16 @@ def _physical_scale(config: Dict[str, Any], prefs: Optional[Dict[str, Any]] = No
         return 1.0
     pref = float((prefs or {}).get('layout.css.devPixelsPerPx') or -1)  # -1 is Firefox's "the system's"
     return pref if pref > 0 else float(config.get('window.devicePixelRatio') or 1)
+
+
+def _host_has_sound_server() -> bool:
+    """Whether Firefox on this Linux host finds an output device. Its audio
+    backend is PulseAudio's (PipeWire serves the same socket): $PULSE_SERVER,
+    else the user's or the system's native socket."""
+    if environ.get('PULSE_SERVER'):
+        return True
+    runtime = environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}'
+    return any(os.path.exists(f'{root}/pulse/native') for root in (runtime, '/run', '/var/run'))
 
 
 def _host_os_key() -> Optional[str]:
@@ -1713,10 +1728,16 @@ def launch_options(
     # renders at, so the ratio moves to that instead: otherwise the page reports
     # one devicePixelRatio and matches another in matchMedia('(resolution)').
     # A phone's ratio is its recorded device's, which no desktop display offers.
+    # A ratio a display does offer is that display's scale: 1512x982 is a
+    # MacBook only at 2. It is kept where no real monitor has its own scale,
+    # headless or on a virtual display, as a phone's is.
     if (not _used_preset and isinstance(fingerprint, dict) and not _user_set_screen_window
             and not is_mobile_config(config)):
         drawn_dpr = (fingerprint.get('window') or {}).get('devicePixelRatio')
-        if 'window.devicePixelRatio' not in config and coherence.is_zoomed_ratio(drawn_dpr, target_os):
+        if ('window.devicePixelRatio' not in config and (headless or virtual_display)
+                and coherence.is_display_ratio(drawn_dpr, target_os)):
+            config['window.devicePixelRatio'] = drawn_dpr
+        elif 'window.devicePixelRatio' not in config and coherence.is_zoomed_ratio(drawn_dpr, target_os):
             try:
                 caller_scale = float(firefox_user_prefs.get('layout.css.devPixelsPerPx') or -1)
             except (TypeError, ValueError):
@@ -1856,6 +1877,16 @@ def launch_options(
     # Stock doubles a wheel's lines on Windows and Linux and never on macOS, and
     # a page reads the result in deltaY (docs/input-dispatch.md).
     firefox_user_prefs.setdefault('mousewheel.system_scroll_override.enabled', target_os != 'mac')
+
+    # Without an output device AudioContext reports 0 channels, which no
+    # desktop or phone does; a sound server with a null sink reports a device's.
+    if _host_os_key() == 'lin' and not _host_has_sound_server():
+        LeakWarning.warn('no_sound_server', i_know_what_im_doing)
+
+    # A phone has Firefox for Android's whole set (mobilePrefs).
+    if target_os != _host_os_key() and not is_mobile_config(config):
+        for pref, value in SYSTEM_COLOR_PREFS[target_os].items():
+            firefox_user_prefs.setdefault(pref, value)
 
     # A Windows identity on another host: answers that come from the host
     # build's platform code are set to what stock Windows Firefox gives. A

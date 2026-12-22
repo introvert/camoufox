@@ -171,6 +171,12 @@ export const CACHE_PREFS: Record<string, any> = LAUNCHER_CONSTANTS.cachePrefs;
 // WINDOWS_BEHAVIOUR_PREFS in the Python launcher for each one's reason).
 export const WINDOWS_BEHAVIOUR_PREFS: Record<string, any> =
 	LAUNCHER_CONSTANTS.windowsBehaviourPrefs;
+// Highlight, HighlightText and AccentColor as stock Firefox gives them on each
+// OS (SYSTEM_COLOR_PREFS in the Python launcher).
+export const SYSTEM_COLOR_PREFS: Record<
+	string,
+	Record<string, any>
+> = LAUNCHER_CONSTANTS.systemColorPrefs;
 
 /** Monitor pixels per CSS pixel of the window at the scale it renders at.
  * Linux reports the monitor in pixels at scale 1. On Windows and macOS the
@@ -183,6 +189,18 @@ function physicalScale(
 	// -1 is Firefox's "the system's".
 	const pref = Number(prefs["layout.css.devPixelsPerPx"] ?? -1);
 	return pref > 0 ? pref : Number(config["window.devicePixelRatio"] || 1);
+}
+
+/** Whether Firefox on this Linux host finds an output device. Its audio
+ * backend is PulseAudio's (PipeWire serves the same socket): $PULSE_SERVER,
+ * else the user's or the system's native socket. */
+function hasSoundServer(): boolean {
+	if (process.env.PULSE_SERVER) return true;
+	const runtime =
+		process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.() ?? 0}`;
+	return [runtime, "/run", "/var/run"].some((root) =>
+		fs.existsSync(`${root}/pulse/native`),
+	);
 }
 
 /** The host OS in fonts.json / target_os terms ('mac', 'win', 'lin'). */
@@ -265,6 +283,7 @@ export const utilsDeps = {
 	osName: (): TargetOS => OS_NAME,
 	installDir: (): string => INSTALL_DIR,
 	hostOsKey,
+	hasSoundServer,
 	diskTotal,
 	stockProfileDiskCapacityKb,
 	hasDisplay,
@@ -2279,7 +2298,9 @@ export async function launchOptions({
 	// with the geometry rescaled, so the screen is the display it was recorded
 	// on. Here, before the display clamp and the available area are derived
 	// from it. A phone's ratio is its recorded device's, which no desktop
-	// display offers.
+	// display offers. A ratio a display does offer is that display's scale:
+	// 1512x982 is a MacBook only at 2. It is kept where no real monitor has
+	// its own scale, headless or on a virtual display, as a phone's is.
 	if (
 		!usedPreset &&
 		fingerprint != null &&
@@ -2290,6 +2311,12 @@ export async function launchOptions({
 		const drawnDpr = (fingerprint as Record<string, any>).window
 			?.devicePixelRatio;
 		if (
+			!("window.devicePixelRatio" in config) &&
+			(headless || virtual_display) &&
+			coherence.isDisplayRatio(drawnDpr, targetOs)
+		) {
+			config["window.devicePixelRatio"] = drawnDpr;
+		} else if (
 			!("window.devicePixelRatio" in config) &&
 			coherence.isZoomedRatio(drawnDpr, targetOs)
 		) {
@@ -2452,6 +2479,19 @@ export async function launchOptions({
 		"mousewheel.system_scroll_override.enabled",
 		targetOs !== "mac",
 	);
+
+	// Without an output device AudioContext reports 0 channels, which no
+	// desktop or phone does; a sound server with a null sink reports a device's.
+	if (utilsDeps.hostOsKey() === "lin" && !utilsDeps.hasSoundServer()) {
+		LeakWarning.warn("no_sound_server", i_know_what_im_doing);
+	}
+
+	// A phone has Firefox for Android's whole set (mobilePrefs).
+	if (targetOs !== utilsDeps.hostOsKey() && !coherence.isMobileConfig(config)) {
+		for (const [pref, value] of Object.entries(SYSTEM_COLOR_PREFS[targetOs])) {
+			setInto(firefox_user_prefs, pref, value);
+		}
+	}
 
 	// A Windows identity on another host: answers that come from the host
 	// build's platform code are set to what stock Windows Firefox gives.

@@ -101,7 +101,7 @@ class Probe(http.server.BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.end_headers()
-        self.wfile.write(PAGE)
+        self.wfile.write(self.server.page)
 
     def do_POST(self):
         self.server.result = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -113,11 +113,11 @@ class Probe(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def probe(binary: Path, env: Dict[str, str]) -> Dict[str, Any]:
-    """Load the probe page in `binary` with a throwaway profile. Stock Firefox
-    has no Juggler, so no browser here is driven by Playwright."""
+def probe(binary: Path, env: Dict[str, str], page: bytes = PAGE) -> Dict[str, Any]:
+    """Load a page that POSTs its result in `binary` with a throwaway profile.
+    Stock Firefox has no Juggler, so no browser here is driven by Playwright."""
     server = http.server.HTTPServer(("127.0.0.1", 0), Probe)
-    server.done, server.result = threading.Event(), None
+    server.page, server.done, server.result = page, threading.Event(), None
     threading.Thread(target=server.serve_forever, daemon=True).start()
     profile = tempfile.mkdtemp(prefix="stock-gpu-parity-")
     # The launchers force WebGL on for every identity, so stock gets it too.

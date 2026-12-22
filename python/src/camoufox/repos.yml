@@ -5,8 +5,8 @@ default:
 
 # Browser repositories
 browsers:
-  # Fallback to camoufox org
-  - repo: daijro/camoufox, camoufox/camoufox
+  # This fork's own builds: they carry its patches (the Android persona among them)
+  - repo: introvert/camoufox
     name: Official
     pattern: "{name}-{version}-{build}-{os}.{arch}.zip"
     versions:

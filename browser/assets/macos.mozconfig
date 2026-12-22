@@ -18,5 +18,5 @@ ac_add_options --disable-update-agent
 ac_add_options --enable-bundled-fonts
 
 if [ "$(uname -s)" != "Darwin" ]; then
-  ac_add_options --with-macos-sdk="$HOME/.mozbuild/MacOSX26.5.sdk"
+  ac_add_options --with-macos-sdk="$HOME/.mozbuild/MacOSX27.2.sdk"
 fi

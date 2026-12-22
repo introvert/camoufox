@@ -15,7 +15,8 @@ never rebased. The fork's own work lives in:
   `proxy-auth-isolation`, `webgl-headless-egl`, `webrequest-blocking-timeout`,
   `window-orientation`, `window-position-wm-placement` (daijro/camoufox#822), and
   the `mobile` additions to `force-default-pointer` and
-  `touchscreen-fingerprint-spoofing`
+  `touchscreen-fingerprint-spoofing`, and the Linux and Android answer in
+  `pointer-lock-unadjusted`
 - Juggler: mobile mode, orientation, visual-viewport input mapping, proxy auth
   isolation, the robust Promise-evaluate attach, HTTP credential arrays. Pages
   never enter Responsive Design Mode, as upstream wants, except an `isMobile`

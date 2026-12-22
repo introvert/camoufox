@@ -259,7 +259,9 @@ class TestLaunchOptions:
     def test_desktop_launch_is_untouched(self, os_name):
         config, prefs = launch(os=os_name)
         assert 'mobile' not in config
-        assert not set(MOBILE_FIREFOX_PREFS) & set(prefs)
+        # Selection colors are the desktop's own (test_system_colors.py).
+        assert not {pref for pref in set(MOBILE_FIREFOX_PREFS) & set(prefs)
+                    if not pref.startswith('ui.highlight')}
         # A desktop renders at its own display scale (#933), set only for a
         # zoomed draw, never at a phone's ratio.
         if 'layout.css.devPixelsPerPx' in prefs:

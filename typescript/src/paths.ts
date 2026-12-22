@@ -125,6 +125,7 @@ export interface LauncherConstants {
 	androidFonts: string[];
 	cachePrefs: Record<string, any>;
 	windowsBehaviourPrefs: Record<string, any>;
+	systemColorPrefs: Record<"win" | "mac" | "lin", Record<string, any>>;
 }
 export const LAUNCHER_CONSTANTS: Readonly<LauncherConstants> = loadDataFile(
 	"launcher-constants.json",

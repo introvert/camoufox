@@ -548,7 +548,11 @@ describe("test_launch_environment: prefs", () => {
 	// test_windows_identity.py
 	describe("a Windows identity on another host behaves as Windows", () => {
 		const STYLE = "widget.non-native-theme.scrollbar.style";
-		const onHost = async (host: "lin" | "win", u: string, extra = {}) => {
+		const onHost = async (
+			host: "lin" | "win" | "mac",
+			u: string,
+			extra = {},
+		) => {
 			deps.hostOsKey = () => host;
 			let config: Record<string, any> = {};
 			deps.getEnvVars = ((c: Record<string, any>) => {
@@ -622,6 +626,66 @@ describe("test_launch_environment: prefs", () => {
 			expect(prefs["javascript.options.use_ucrt_math"]).toBe(false);
 			expect(prefs["middlemouse.paste"]).toBe(true);
 			expect(prefs[STYLE]).toBe(2);
+		});
+
+		// test_system_colors.py
+		it("gives another OS's identity that OS's selection colors", async () => {
+			for (const [host, u, light, dark] of [
+				["lin", WIN_UA, "rgb(0, 120, 215)", "rgba(0, 221, 255, 0.306)"],
+				["lin", MAC_UA, "rgba(103, 176, 255, 0.498)", "rgb(63, 99, 139)"],
+				["mac", LINUX_UA, "rgb(53, 132, 228)", "rgb(53, 132, 228)"],
+			] as const) {
+				const { prefs } = await onHost(host, u);
+				expect(prefs["ui.highlight"]).toBe(light);
+				expect(prefs["ui.highlight.dark"]).toBe(dark);
+			}
+			const { prefs } = await onHost("lin", WIN_UA);
+			expect(prefs["widget.non-native-theme.use-theme-accent"]).toBe(false);
+		});
+		it("keeps Firefox for Android's colors on a phone", async () => {
+			const phone = await onHost(
+				"mac",
+				"Mozilla/5.0 (Android 16; Mobile; rv:155.0) Gecko/155.0 Firefox/155.0",
+			);
+			expect(phone.prefs["ui.highlight"]).toBe("rgba(24, 14, 48, 0.306)");
+			expect("ui.highlight.dark" in phone.prefs).toBe(false);
+		});
+		it("leaves an identity on its own host the host's colors", async () => {
+			for (const [host, u] of [
+				["lin", LINUX_UA],
+				["win", WIN_UA],
+			] as const) {
+				const { prefs } = await onHost(host, u);
+				expect("ui.highlight" in prefs).toBe(false);
+			}
+		});
+	});
+
+	// test_sound_server.py
+	describe("a Linux host without a sound server", () => {
+		const TEXT = "no sound server";
+		const warnsOn = async (
+			host: "lin" | "win",
+			server: boolean,
+			extra = {},
+		) => {
+			deps.hostOsKey = () => host;
+			deps.hasSoundServer = () => server;
+			const { error, warnings: caught } = await warnings.recordWarnings(() =>
+				utils.launchOptions({ env: { HOME }, ...ua(LINUX_UA), ...extra }),
+			);
+			if (error) throw error;
+			return caught.some((w) => w.message.includes(TEXT));
+		};
+		it("is warned about", async () => {
+			expect(await warnsOn("lin", false)).toBe(true);
+		});
+		it("is quiet with a server, on another host, or when told", async () => {
+			expect(await warnsOn("lin", true)).toBe(false);
+			expect(await warnsOn("win", false)).toBe(false);
+			expect(await warnsOn("lin", false, { i_know_what_im_doing: true })).toBe(
+				false,
+			);
 		});
 	});
 
@@ -1392,10 +1456,22 @@ describe.skipIf(!MODEL.ok)(
 			);
 		});
 
-		it("a real display scale from fpgen stays unmapped", async () => {
+		it("a real display scale from fpgen is rendered headless", async () => {
+			// 1.25 is a scale Windows offers, so the recorded screen is a display
+			// at 125%; headless has no monitor of its own.
 			withDisplay({ maxWidth: 1920, maxHeight: 1080 });
 			const config = await launchConfig({
 				headless: true,
+				fingerprint: zoomedWindows(1.25),
+			});
+			expect(config["window.devicePixelRatio"]).toBe(1.25);
+			expect(config["screen.width"]).toBe(1760);
+		});
+
+		it("a real display scale from fpgen stays unmapped headful", async () => {
+			withDisplay({ maxWidth: 3840, maxHeight: 2160 });
+			const config = await launchConfig({
+				headless: false,
 				fingerprint: zoomedWindows(1.25),
 			});
 			expect("window.devicePixelRatio" in config).toBe(false);

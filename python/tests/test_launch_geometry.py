@@ -179,11 +179,25 @@ def test_a_zoomed_fpgen_ratio_claims_the_display_it_was_recorded_on():
     assert config["screen.availHeight"] == 1032
 
 
-def test_a_real_display_scale_from_fpgen_stays_unmapped():
-    # 1.25 is a scale Windows offers: the identity is left as fpgen.yml maps it.
+def test_a_real_display_scale_from_fpgen_is_rendered_headless():
+    # 1.25 is a scale Windows offers, so the recorded screen is a display at
+    # 125%. Headless has no monitor of its own, so the page renders at it, as a
+    # MacBook's 1512x982 must at 2.
     with host(Screen(max_width=1920, max_height=1080)):
-        config = config_of(utils.launch_options(
+        opts = utils.launch_options(
             headless=True, os="windows", fingerprint=_zoomed_windows_fingerprint(1.25),
+            i_know_what_im_doing=True)
+    config = config_of(opts)
+    assert config["window.devicePixelRatio"] == 1.25
+    assert opts["firefox_user_prefs"]["layout.css.devPixelsPerPx"] == "1.25"
+    assert config["screen.width"] == 1760
+
+
+def test_a_real_display_scale_from_fpgen_stays_unmapped_headful():
+    # A headful window is on a real monitor, whose own scale the page sees.
+    with host(Screen(max_width=3840, max_height=2160)):
+        config = config_of(utils.launch_options(
+            headless=False, os="windows", fingerprint=_zoomed_windows_fingerprint(1.25),
             i_know_what_im_doing=True))
     assert "window.devicePixelRatio" not in config
     assert config["screen.width"] == 1760

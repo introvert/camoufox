@@ -4,6 +4,147 @@ One entry per browser release, newest first. Each entry says what was fixed and 
 the release was checked against the one before it (docs/RELEASING.md). The release
 notes on GitHub are made from the entry.
 
+## 162.0-beta.50 (unreleased)
+
+Firefox 162.0, upstream daijro/camoufox through `ab13759`, open pull requests up to #1185, and
+the browser-side fixes merged upstream through `eb3f995` (2026-12-21) listed below.
+
+### Fixed
+- **Firefox 162.0.** The patch stack applies to clean 162.0 sources, 82/82 with no
+  fuzz (`make verify-patches`). Nine patches were regenerated: Firefox 162 counts a
+  worker's evaluating scripts itself (the Playwright ScriptLoader hunks are gone), a
+  content mouse event also answers the parent's new `ReplyMouseEvent`, and
+  `nsBaseHashtable::GetWeak()` is `GetRawPtr()`. PGO profiles and the contentaccessible
+  manifest (regenerated from stock 162.0) are pinned to 162.0. The Remote Settings dumps
+  are 161.0.1's, which are also what 162.0 selects: on 2026-12-09 the server had no
+  record filtered to 162, and the newest lists apply from 161.0a1 on. macOS builds use
+  the 27.2 SDK, the oldest Firefox 162 accepts (Mozilla's `macosx64-sdk-27.2` toolchain).
+  Stock 162 no longer lets a page load `chrome://global/content/` files, and
+  `contentaccessible-parity` expects that now.
+- **A context's locale on Firefox 162.** 162 lets only the parent set a browsing
+  context's `languageOverride`, and only to one language tag. Juggler set it from the
+  content process and swallowed the error, so every context would have reported the
+  launch's `navigator.languages` and Accept-Language. The parent sets it now, and a
+  language list is accepted when every entry is a tag. `context-locale-follows` covers it.
+- **A context's own user agent wins over a launch-wide one in the window.** With
+  `navigator.userAgent` in the launch config and Playwright's `user_agent` on a context,
+  the header carried the context's value and `navigator.userAgent` the launch's. The
+  window and its workers now read the context's first, as the header does.
+  `navigator-user-agent-global-config` covers it.
+- **Workers follow a context's font list and canvas protection.** A `FontFace` with
+  `local()` in a worker saw the host's fonts under `setFontList`, and a canvas
+  `ImageBitmap` posted to a worker gave `VideoFrame.copyTo` the raw pixels. Both now
+  take the worker's own context and decision. `context-font-local-routes` and
+  `video-frame-canvas-protection` cover them.
+- **The audio guards compare with stock Firefox of the same release.** Firefox 162
+  computes decibels to gain with `expf` instead of `powf`, which moves every Web Audio
+  graph with a compressor, so the values recorded on 152-161 no longer describe stock.
+  `audio-matches-stock` renders its probe in stock 162 on the same host, and
+  `cpu-vendor-estimates` reports a key stock 162 moved as unverified for the other
+  architecture until that is recorded again.
+- **No container label in the URL bar on Firefox 162.** 162 moved containers into a
+  Rust store, so juggler could no longer mark its containers non-public, and every
+  Playwright context showed "JUGGLER <id>" beside the address. Contexts are policy
+  containers now, the one kind Firefox creates non-public. `visible-automation-cues`
+  caught it and covers it.
+- **WebAuthn client capabilities follow the presented OS** (daijro/camoufox#1180). A
+  Windows identity on Linux read four `getClientCapabilities()` keys as false. The fork
+  also answers them true for an Android identity, as Firefox for Android does.
+- **A canvas-sourced VideoFrame is protected like getImageData()** (daijro/camoufox#1179).
+- **`decodingInfo()` agrees with `canPlayType()`** for spoofed codecs (daijro/camoufox#1185).
+- **The window reports a launch-wide `navigator.userAgent`** set without a context value
+  (daijro/camoufox#1182).
+- **A direct `FontFace` `local()` load respects a context's font list**
+  (daijro/camoufox#1178, adapted: the fork's existing check takes the context from the
+  font set's document).
+- **Closing a context while its page opens no longer wedges `new_page()` everywhere**
+  (daijro/camoufox#1176).
+- Juggler: Playwright 1.65's `legacyInterceptor` download option is accepted (#1171);
+  traces carry frame snapshots on pages with adopted style sheets (#1177); locators
+  pierce closed shadow roots under `forceScopeAccess` (#1181); `route_web_socket()`
+  fails loudly under world isolation instead of silently not routing (#1183).
+- CI: the native gate fails on a skip outside its allowlist (#1184). `patchstack.py
+  verify` replays CRLF and Latin-1 patches correctly.
+- **A Mac renders at its Retina scale** (launcher, `python/` and `typescript/`). A
+  drawn `devicePixelRatio` was kept only when it was a zoom no display offers, so the
+  MacBook screens fpgen draws for most macOS identities (1512x982, 1728x1117, ...)
+  reported a ratio of 1, which no MacBook has. Headless or on a virtual display, a
+  ratio the OS offers is now the scale the browser renders at, as a phone's is; a
+  headful window keeps the monitor's. Offline macOS draws: 15 of 20 at 2, against 1
+  of 30 before. `test_launch_geometry.py` and `launch.test.ts` cover both modes.
+- **The launcher installs this fork's own browser** (`repos.yml` Official is
+  `introvert/camoufox`). It fetched daijro/camoufox's newest release, which has none of
+  this fork's patches; upstream's 159.0-beta.52 (2026-12-21) installed without an
+  executable the launcher could find, and launches without `executable_path` failed.
+  Draft releases, which a token with push rights is shown, are skipped.
+- **A PowerVR Android phone has an ARM CPU** (launcher). The PowerVR GPU was missing
+  from the ARM GPU table, so about one Android identity in eleven drew an Intel CPU and
+  rendered x86 audio, canvas and Opus. A test checks every recorded Android GPU.
+- **`isUserVerifyingPlatformAuthenticatorAvailable()` is true on a macOS identity**, as
+  on every stock Mac, and an unadjusted pointer lock without a gesture fails with
+  `NotAllowedError` on Windows and macOS identities, as there (daijro/camoufox#1249's
+  standalone parts). Unlike upstream's, a Linux or Android identity on a Windows host
+  says unadjusted movement is unsupported, as those OSes' widgets do. `webauthn-uvpaa-macos` and `pointer-lock-unadjusted` fail on beta.49.
+- **Plugin update requests name the Firefox version** (#1277). The OpenH264 and Widevine
+  update URL carried `161.0.1-beta.49`, which the update server answers 400 to, so a
+  build never updated its plugins and sent a request stock never sends.
+  `update-url-firefox-version` fails on beta.49.
+- **Reader View's page check runs as in stock** (#1250), so the window's global names
+  come in stock's order; it was pinned off. `release-rollouts` also checks that
+  `Request.body` and `Request.duplex` exist (Firefox 162's default).
+- **An unknown font family resolves to the identity OS's default sans** (#1281). The
+  Windows and macOS fontconfigs lacked fontconfig's sans-serif fallback, so on a Linux
+  host the browser's own tabs and menus drew in Cascadia Code. Pages are unchanged.
+- Memory (#1272, #1273): uBlock Origin's startup garbage is collected within seconds
+  (about 220 MB held instead of 480), and with software rendering an idle window frees
+  its render targets (about 20 MB each).
+- Juggler: `goto()` reaches Firefox's own about: pages (#1189); screencast frames show the
+  page as scrolled (#1190). Linux launches no longer create an empty `~/camoufox`
+  (#1192). The SIMD translators behind `general.cpu_identity` handle `vmovlps`, `movhps`
+  and shifted `add`/`sub` immediates (#1265; no current translation used them).
+- Selection colors: a Windows or macOS identity on a Linux host showed GTK's `Highlight`
+  (`rgb(53, 132, 228)`), light and dark. `Highlight`, `HighlightText` and Windows'
+  `AccentColor` are now stock Firefox's for the claimed OS; every other system color
+  already matched Firefox 162's own. Checked on beta.49 with the launcher change against
+  fpgen's Firefox records of each OS (docs/HOST-PARITY.md).
+- A Linux host with no sound server now gets a warning: `AudioContext` reported 0 output
+  channels there. A PulseAudio null sink at 48 kHz gives 2 and 48000 (checked on beta.49);
+  the READMEs say how.
+- A launch's window is now sized for its identity's chrome (`outerHeight - innerHeight`),
+  as a context's already was. It was sized for the toolbars as they measure, which
+  differ: 74 CSS pixels in a window up to about 700 tall, so a 528-tall identity read
+  `outerHeight` 516; and a fraction of a pixel at some ratios (85.5 at 2, 85.33 at 1.5 and
+  3), so a Mac read `innerHeight` one over and other ratios `outerHeight` one short.
+  `context-relaunch-parity` failed on both. Where the toolbars are shorter, the content
+  stays pinned to the identity's size below them until a page goes fullscreen or the
+  window is resized. Checked on beta.49 with the new module:
+  outer and inner match the identity at ratios 1, 1.25, 1.5, 2 and 3, and at 528 tall
+  (beta.49 itself reads 516, and 956 at 2).
+
+### Not taken from upstream
+- daijro/camoufox#1174 makes an HTTP/2 `RST_STREAM(NO_ERROR)` after headers end the
+  response as Chromium does. Stock Firefox fails it, so a server could tell Camoufox
+  from the Firefox it claims (`network-errors-are-firefoxs` in ci/tribal-rules.yml).
+- The camoucore launcher move and its follow-ups, as before, and upstream's rename to
+  Camoucat (#1239 and on). #1164's Windows import library backport is in Firefox 160
+  and later.
+- Real Firefox font lists from BrowserForge (#1283) need camoucore's driver data.
+- Headless drawing on the GPU with a desktop window's frame (#1246, #1269) replaces the
+  virtual displays this fork's mobile mode and guards rely on.
+- From #1249: voices' word boundaries and a removed frame's colorDepth change
+  `voice-spoofing` and `zz-stock-cost-parity`, which this fork reworked for per-context
+  voices. They need a port of their own.
+
+### Not done yet
+- A fresh `remote_settings.py pin` (same selection, newer list contents).
+- The ARM64 CPU reference (`cpu-probe/results`) is 159.0's: canvas keys since 160 and
+  Web Audio since 162 go unverified for an ARM64 identity on x86-64.
+- The regression check against beta.49 (docs/RELEASING.md step 4).
+- Firefox 162.0.1 (released 2026-12-16). The stack applies to its sources once
+  `media-device-spoofing` takes 162.0.1's chrome-caller argument (86/86 with no fuzz,
+  checked from the `FIREFOX_162_0_1_RELEASE` tag); the PGO and Remote Settings pins and
+  the contentaccessible manifest need Mozilla's servers.
+
 ## 161.0.1-beta.49 (2026-12-08)
 
 Firefox 161.0.1, upstream daijro/camoufox through `c7bc213`.

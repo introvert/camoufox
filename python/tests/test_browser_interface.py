@@ -92,13 +92,27 @@ def test_sync_lists_only_browsers_this_library_can_drive(manifests, monkeypatch)
         _release("v156.0.1-beta.39", "beta.39", {"interface": CONSTRAINTS.INTERFACE}, served),
         _release("v156.0.1-beta.31", "beta.31"),
     ]
-    api = "https://api.github.com/repos/daijro/camoufox/releases"
+    api = "https://api.github.com/repos/introvert/camoufox/releases"
     served[api] = releases
 
     versions = pkgman.list_available_versions(spoof_os="lin", spoof_arch="x86_64")
 
     assert [v.version.build for v in versions] == ["beta.39", "beta.31"]
     assert [v.interface for v in versions] == [CONSTRAINTS.INTERFACE, 1]
+
+
+def test_sync_skips_draft_releases(manifests, monkeypatch):
+    # A token that can push to the repo is shown its drafts too, whose assets
+    # answer 404 to a download.
+    served, _ = manifests
+    draft = _release("v156.0.1-beta.40", "beta.40")
+    draft["draft"] = True
+    served["https://api.github.com/repos/introvert/camoufox/releases"] = [
+        draft, _release("v156.0.1-beta.39", "beta.39")]
+
+    versions = pkgman.list_available_versions(spoof_os="lin", spoof_arch="x86_64")
+
+    assert [v.version.build for v in versions] == ["beta.39"]
 
 
 def _active_install(tmp_path, monkeypatch, interface):
@@ -166,7 +180,7 @@ def test_sync_keeps_builds_needing_an_upgrade_out_of_the_installable_list(manife
     from camoufox import __main__ as cli
 
     served, _ = manifests
-    served["https://api.github.com/repos/daijro/camoufox/releases"] = [
+    served["https://api.github.com/repos/introvert/camoufox/releases"] = [
         _release("v156.0.1-beta.40", "beta.40", {"interface": NEWER}, served),
         _release("v156.0.1-beta.39", "beta.39", {"interface": CONSTRAINTS.INTERFACE}, served),
     ]
